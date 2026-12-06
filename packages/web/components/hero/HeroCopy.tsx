@@ -42,9 +42,9 @@ export function HeroCopy() {
             animate={{ opacity: 1 }}
             transition={reduced ? { duration: 0.3 } : { duration: 0.6, delay: 0.05 }}
           >
-            <span className="hero-meta-part">A GIFT IN ONE LINK</span>
+            <span className="hero-meta-part">HOLIDAY GIFTING SEASON</span>
             <span className="hero-meta-gap">{"  ·  "}</span>
-            <span className="hero-meta-part">REAL SHARES ON STELLAR</span>
+            <span className="hero-meta-part">REAL-WORLD ASSETS ON-CHAIN</span>
             <span className="hero-meta-gap">{"  ·  "}</span>
             <span className="hero-meta-part">CLAIMED IN 30 SECONDS</span>
           </motion.p>
@@ -79,8 +79,7 @@ export function HeroCopy() {
             animate={{ opacity: 1, y: 0 }}
             transition={riseTransition(reduced, 0.45)}
           >
-            Send a real share of Nvidia, Apple or the S&amp;P 500 as a link. Your friend opens it, signs in with Google, and owns it. No wallet, no
-            seed phrase, no fees to pay.
+            This holiday season, ViApp is your Santa — giving real-world assets through blockchain tech. Send a real share of Nvidia, Apple, or the S&amp;P 500 with a verifiable Share Certificate. No seed phrase, no fees to claim.
           </motion.p>
 
           <motion.div
@@ -92,9 +91,9 @@ export function HeroCopy() {
             <Link className="hero-btn hero-btn-primary" href="/send" prefetch={false}>
               Send a gift
             </Link>
-            <a className="hero-btn hero-btn-secondary" href="#testers">
-              Testers: claim a real share
-            </a>
+            <Link className="hero-btn hero-btn-secondary" href="/shares" prefetch={false}>
+              View My Shares &amp; Certificates
+            </Link>
           </motion.div>
         </div>
       </div>

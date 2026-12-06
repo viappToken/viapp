@@ -36,30 +36,28 @@ const DEFAULT_SYMBOL = "NVDA";
 
 const nothingToWatch = () => () => undefined;
 
+type DeliveryMode = "email" | "wallet";
+
 const CHAIN_CARDS: Array<{
   venue: StockPlatformVenue;
   title: string;
   subtitle: string;
-  addressHint: string;
   comingSoon?: boolean;
 }> = [
   {
     venue: "base_mainnet",
     title: "Base Mainnet",
     subtitle: "Tokenized *c stocks",
-    addressHint: "0x... EVM wallet or Email",
   },
   {
     venue: "solana_xstocks",
     title: "Solana",
     subtitle: "xStocks SPL tokens",
-    addressHint: "Solana base58 wallet or Email",
   },
   {
     venue: "stellar_coming_soon",
     title: "Stellar",
     subtitle: "Native SAC shares",
-    addressHint: "Coming Soon",
     comingSoon: true,
   },
 ];
@@ -69,7 +67,9 @@ export function SendPage() {
   const [fundingAsset, setFundingAsset] = useState<FundingAsset>("XLM");
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedVenue, setSelectedVenue] = useState<StockPlatformVenue>("base_mainnet");
-  const [recipientInput, setRecipientInput] = useState("");
+  const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>("email");
+  const [emailInput, setEmailInput] = useState("");
+  const [walletInput, setWalletInput] = useState("");
   const [choice, setChoice] = useState<AmountChoice>("25");
   const [otherText, setOtherText] = useState("");
   const [note, setNote] = useState("");
@@ -108,10 +108,37 @@ export function SendPage() {
       ? "BASE MAINNET"
       : "SOLANA";
 
-  const recipientCheck = useMemo(
-    () => validateRecipientForChain(recipientInput, selectedVenue),
-    [recipientInput, selectedVenue],
-  );
+  const activeRecipientRaw = deliveryMode === "email" ? emailInput : walletInput;
+
+  const recipientValidation = useMemo(() => {
+    const raw = activeRecipientRaw.trim();
+    if (!raw) {
+      return {
+        ok: false as const,
+        message:
+          deliveryMode === "email"
+            ? "Enter your recipient's email address."
+            : `Enter a valid ${selectedVenue === "base_mainnet" ? "Base Mainnet (0x...)" : "Solana"} wallet address.`,
+      };
+    }
+    const baseCheck = validateRecipientForChain(raw, selectedVenue);
+    if (!baseCheck.ok) {
+      return { ok: false as const, message: baseCheck.message };
+    }
+    if (deliveryMode === "email" && baseCheck.kind !== "email") {
+      return {
+        ok: false as const,
+        message: "That looks like a wallet address — switch to 'Send to Wallet' to send directly to a wallet.",
+      };
+    }
+    if (deliveryMode === "wallet" && baseCheck.kind !== "wallet") {
+      return {
+        ok: false as const,
+        message: "That looks like an email — switch to 'Send to Email' to send via email.",
+      };
+    }
+    return baseCheck;
+  }, [activeRecipientRaw, deliveryMode, selectedVenue]);
 
   const amountText = cleanAmount(choice === "other" ? otherText : choice);
   const amount = Number(amountText);
@@ -123,15 +150,15 @@ export function SendPage() {
     stock !== null &&
     isTradable(stock) &&
     amountOk &&
-    recipientCheck.ok &&
+    recipientValidation.ok &&
     storage === "ok" &&
     run.phase === "form";
 
   const baseHint = sendHintFor({ running: run.phase !== "form", storage, connected, stock, amountOk });
-  const sendHint = baseHint ?? (!recipientCheck.ok ? recipientCheck.message : null);
+  const sendHint = baseHint ?? (!recipientValidation.ok ? recipientValidation.message : null);
 
   const start = async () => {
-    if (!canSend || stock === null || address === null || !recipientCheck.ok) return;
+    if (!canSend || stock === null || address === null || !recipientValidation.ok) return;
     const sender = address;
     const symbol = stock.symbol;
     setRun({ phase: "sending", sheet: newSheet() });
@@ -157,8 +184,8 @@ export function SendPage() {
           symbol,
           fundingAsset,
           destinationChain: selectedVenue,
-          recipient: recipientCheck.normalized,
-          recipientKind: recipientCheck.kind,
+          recipient: recipientValidation.normalized,
+          recipientKind: recipientValidation.kind,
           amountRaw: amountRaw.toString(),
           claimKeyAddress: claimKey.address,
           keyProofHex: keyProof,
@@ -172,7 +199,7 @@ export function SendPage() {
       if (!prepRes.ok || !prep.ok) {
         throw new SendGiftError(
           "prepare_failed",
-          `Could not simulate create_gift (${prep.ok ? "" : prep.error ?? "rpc_error"}). Ensure your Stellar wallet holds ${fundingAsset}.`,
+          `Could not simulate create_gift (${prep.ok ? "" : prep.error ?? "rpc_error"}). Ensure your connected wallet holds ${fundingAsset}.`,
           "Nothing was spent.",
         );
       }
@@ -185,7 +212,7 @@ export function SendPage() {
       if (signed.error || !signed.signedTxXdr) {
         throw new SendGiftError(
           "wallet_declined",
-          signed.error ?? "Freighter declined signing the transaction.",
+          signed.error ?? "Wallet declined signing the transaction.",
           "Nothing was spent.",
         );
       }
@@ -234,9 +261,13 @@ export function SendPage() {
         amount={amountOk ? amount : 0}
         note={note}
         venueLabel={venueLabel}
-        fundingLabel={`FUNDED VIA ${fundingAsset} ON STELLAR`}
+        fundingLabel={`FUNDED VIA ${fundingAsset}`}
         claimableDays={days}
-        recipientLabel={recipientCheck.ok ? `${recipientCheck.normalized} (${recipientCheck.kind === "email" ? "Email Claim" : "Direct Wallet"})` : undefined}
+        recipientLabel={
+          recipientValidation.ok
+            ? `${recipientValidation.normalized} (${deliveryMode === "email" ? "Email Delivery" : "Direct Wallet"})`
+            : undefined
+        }
       />
     ) : run.phase === "sending" ? (
       <CallSheet sheet={run.sheet} stockName={stockName ?? ""} />
@@ -264,25 +295,17 @@ export function SendPage() {
       <SiteNav page="send" />
       <main className="send-main">
         <header className="send-head">
-          <p className="send-label">SEND A STOCK GIFT · XLM / USDC → BASE &amp; SOLANA</p>
+          <p className="send-label">HOLIDAY GIFTING · VIAPP IS YOUR SANTA</p>
           <h1 className="send-title">
-            Send someone
+            Give someone
             <br />
             <span className="send-title-italic" style={{ fontFamily: displayItalic.style.fontFamily }}>
               their first stock.
             </span>
           </h1>
-          <div className="send-flow-stepper" aria-label="Gift flow">
-            <span className="send-flow-step send-flow-step-active">1. {fundingAsset} on Stellar</span>
-            <span className="send-flow-arrow" aria-hidden="true">&gt;&gt;</span>
-            <span className="send-flow-step send-flow-step-active">
-              2. {selectedVenue === "base_mainnet" ? "Base Mainnet" : "Solana"}
-            </span>
-            <span className="send-flow-arrow" aria-hidden="true">&gt;&gt;</span>
-            <span className="send-flow-step send-flow-step-active">3. Email or Wallet</span>
-            <span className="send-flow-arrow" aria-hidden="true">&gt;&gt;</span>
-            <span className="send-flow-step send-flow-step-active">4. Share + NFT Cert</span>
-          </div>
+          <p className="send-subtitle">
+            Gift real-world assets this season with a verifiable maroon-and-gold Share Certificate.
+          </p>
         </header>
 
         <div className="send-cols">
@@ -290,9 +313,36 @@ export function SendPage() {
             <div className="send-form send-form-card">
               <ConnectRow wallet={wallet} />
 
-              {/* Step 1: Funding Asset (XLM or USDC on Stellar) */}
+              {/* Separated Delivery Configurations: Send to Email vs Send to Wallet */}
               <div className="send-step-group">
-                <p className="send-section-label">1. PAY FROM (STELLAR)</p>
+                <p className="send-section-label">HOW WOULD YOU LIKE TO SEND?</p>
+                <div className="send-delivery-tabs" role="tablist" aria-label="Delivery method">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={deliveryMode === "email"}
+                    onClick={() => setDeliveryMode("email")}
+                    className={`send-delivery-tab${deliveryMode === "email" ? " send-delivery-tab-active" : ""}`}
+                  >
+                    <span className="send-delivery-title">Send to Email</span>
+                    <span className="send-delivery-sub">Gift link + Certificate</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={deliveryMode === "wallet"}
+                    onClick={() => setDeliveryMode("wallet")}
+                    className={`send-delivery-tab${deliveryMode === "wallet" ? " send-delivery-tab-active" : ""}`}
+                  >
+                    <span className="send-delivery-title">Send to Wallet</span>
+                    <span className="send-delivery-sub">Direct on-chain transfer</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Pay With (XLM or USDC) */}
+              <div className="send-step-group">
+                <p className="send-section-label">PAY WITH</p>
                 <div className="send-pay-grid">
                   {(["XLM", "USDC"] as const).map((asset) => {
                     const active = fundingAsset === asset;
@@ -305,7 +355,7 @@ export function SendPage() {
                       >
                         <div className="send-choice-title">{asset}</div>
                         <div className="send-choice-sub">
-                          {asset === "XLM" ? "Stellar XLM → SDEX" : "Stellar USDC direct"}
+                          {asset === "XLM" ? "Pay from XLM balance" : "Pay from USDC balance"}
                         </div>
                       </button>
                     );
@@ -313,9 +363,9 @@ export function SendPage() {
                 </div>
               </div>
 
-              {/* Step 2: Select Destination Chain (Base Mainnet, Solana, Stellar Coming Soon) */}
+              {/* Destination Network (Base Mainnet, Solana, Stellar Coming Soon) */}
               <div className="send-step-group">
-                <p className="send-section-label">2. DESTINATION CHAIN</p>
+                <p className="send-section-label">DESTINATION NETWORK</p>
                 <div className="send-chain-grid">
                   {CHAIN_CARDS.map((card) => {
                     const quote = stock?.venues?.find((v) => v.venue === card.venue);
@@ -343,45 +393,82 @@ export function SendPage() {
                 </div>
               </div>
 
-              {/* Step 3: Recipient Email or Wallet Address (Strict Chain Enforcement) */}
+              {/* Dedicated Recipient Input for the Selected Mode */}
               <div className="send-step-group">
-                <p className="send-section-label">
-                  3. RECIPIENT EMAIL OR {selectedVenue === "base_mainnet" ? "BASE (0x...)" : "SOLANA"} WALLET
-                </p>
-                <input
-                  type="text"
-                  value={recipientInput}
-                  onChange={(e) => setRecipientInput(e.target.value)}
-                  placeholder={
-                    selectedVenue === "base_mainnet"
-                      ? "friend@email.com or 0x742d...f44e"
-                      : "friend@email.com or Solana address"
-                  }
-                  aria-label="Recipient email or compatible wallet address"
-                  className={`send-recipient-input${
-                    recipientInput.trim() === ""
-                      ? ""
-                      : recipientCheck.ok
-                        ? " send-recipient-ok"
-                        : " send-recipient-err"
-                  }`}
-                />
-                {recipientInput.trim() !== "" ? (
-                  recipientCheck.ok ? (
-                    <p className="send-recipient-msg send-recipient-msg-ok">
-                      {recipientCheck.kind === "email"
-                        ? `✓ Email verified — claim link strictly enforces a ${selectedVenue === "base_mainnet" ? "Base Mainnet (0x...)" : "Solana"} wallet.`
-                        : `✓ Valid ${selectedVenue === "base_mainnet" ? "Base Mainnet (EVM)" : "Solana"} wallet address.`}
-                    </p>
-                  ) : (
-                    <p role="alert" className="send-recipient-msg send-recipient-msg-err">
-                      ✕ {recipientCheck.message}
-                    </p>
-                  )
+                {deliveryMode === "email" ? (
+                  <>
+                    <p className="send-section-label">RECIPIENT EMAIL ADDRESS</p>
+                    <input
+                      type="email"
+                      value={emailInput}
+                      onChange={(e) => setEmailInput(e.target.value)}
+                      placeholder="friend@email.com"
+                      aria-label="Recipient email address"
+                      className={`send-recipient-input${
+                        emailInput.trim() === ""
+                          ? ""
+                          : recipientValidation.ok
+                            ? " send-recipient-ok"
+                            : " send-recipient-err"
+                      }`}
+                    />
+                    {emailInput.trim() !== "" ? (
+                      recipientValidation.ok ? (
+                        <p className="send-recipient-msg send-recipient-msg-ok">
+                          ✓ Email ready — recipient will claim their{" "}
+                          {selectedVenue === "base_mainnet" ? "Base Mainnet" : "Solana"} shares and Share Certificate.
+                        </p>
+                      ) : (
+                        <p role="alert" className="send-recipient-msg send-recipient-msg-err">
+                          ✕ {recipientValidation.message}
+                        </p>
+                      )
+                    ) : (
+                      <p className="send-hint" style={{ marginTop: 8 }}>
+                        Your recipient receives a private gift link and claims into a compatible{" "}
+                        {selectedVenue === "base_mainnet" ? "Base Mainnet" : "Solana"} wallet.
+                      </p>
+                    )}
+                  </>
                 ) : (
-                  <p className="send-hint" style={{ marginTop: 8 }}>
-                    Strict chain compatibility active: mismatched addresses are blocked automatically.
-                  </p>
+                  <>
+                    <p className="send-section-label">
+                      RECIPIENT {selectedVenue === "base_mainnet" ? "BASE MAINNET (0x...)" : "SOLANA"} WALLET ADDRESS
+                    </p>
+                    <input
+                      type="text"
+                      value={walletInput}
+                      onChange={(e) => setWalletInput(e.target.value)}
+                      placeholder={
+                        selectedVenue === "base_mainnet"
+                          ? "0x742d35Cc6634C0532925a3b844Bc454e4438f44e"
+                          : "Solana base58 wallet address"
+                      }
+                      aria-label="Recipient compatible wallet address"
+                      className={`send-recipient-input${
+                        walletInput.trim() === ""
+                          ? ""
+                          : recipientValidation.ok
+                            ? " send-recipient-ok"
+                            : " send-recipient-err"
+                      }`}
+                    />
+                    {walletInput.trim() !== "" ? (
+                      recipientValidation.ok ? (
+                        <p className="send-recipient-msg send-recipient-msg-ok">
+                          ✓ Verified {selectedVenue === "base_mainnet" ? "Base Mainnet (0x...)" : "Solana"} wallet address.
+                        </p>
+                      ) : (
+                        <p role="alert" className="send-recipient-msg send-recipient-msg-err">
+                          ✕ {recipientValidation.message}
+                        </p>
+                      )
+                    ) : (
+                      <p className="send-hint" style={{ marginTop: 8 }}>
+                        Only {selectedVenue === "base_mainnet" ? "Base Mainnet (0x...)" : "Solana base58"} addresses are accepted for this network.
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
 
