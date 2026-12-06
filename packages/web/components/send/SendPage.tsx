@@ -287,15 +287,13 @@ export function SendPage() {
 
         <div className="send-cols">
           <div className="send-form-col">
-            <div className="send-form">
+            <div className="send-form send-form-card">
               <ConnectRow wallet={wallet} />
 
               {/* Step 1: Funding Asset (XLM or USDC on Stellar) */}
-              <div style={{ marginBottom: 16 }}>
-                <p className="send-label send-label-small" style={{ marginBottom: 8 }}>
-                  1. PAY FROM (STELLAR FUNDING RAIL)
-                </p>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <div className="send-step-group">
+                <p className="send-section-label">1. PAY FROM (STELLAR)</p>
+                <div className="send-pay-grid">
                   {(["XLM", "USDC"] as const).map((asset) => {
                     const active = fundingAsset === asset;
                     return (
@@ -303,19 +301,11 @@ export function SendPage() {
                         key={asset}
                         type="button"
                         onClick={() => setFundingAsset(asset)}
-                        style={{
-                          padding: "10px 12px",
-                          borderRadius: 6,
-                          border: active ? "1px solid var(--gold, #d4af6a)" : "1px solid rgba(255,255,255,0.12)",
-                          background: active ? "rgba(212, 175, 106, 0.16)" : "rgba(255,255,255,0.03)",
-                          color: "#f6efe6",
-                          textAlign: "left",
-                          cursor: "pointer",
-                        }}
+                        className={`send-choice-card${active ? " send-choice-card-active" : ""}`}
                       >
-                        <div style={{ fontWeight: 700, fontSize: 13 }}>{asset}</div>
-                        <div style={{ fontSize: 11, opacity: 0.72 }}>
-                          {asset === "XLM" ? "Native Stellar XLM → SDEX route" : "Stellar USDC → direct settlement"}
+                        <div className="send-choice-title">{asset}</div>
+                        <div className="send-choice-sub">
+                          {asset === "XLM" ? "Stellar XLM → SDEX" : "Stellar USDC direct"}
                         </div>
                       </button>
                     );
@@ -324,11 +314,9 @@ export function SendPage() {
               </div>
 
               {/* Step 2: Select Destination Chain (Base Mainnet, Solana, Stellar Coming Soon) */}
-              <div style={{ marginBottom: 16 }}>
-                <p className="send-label send-label-small" style={{ marginBottom: 8 }}>
-                  2. SELECT DESTINATION CHAIN
-                </p>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+              <div className="send-step-group">
+                <p className="send-section-label">2. DESTINATION CHAIN</p>
+                <div className="send-chain-grid">
                   {CHAIN_CARDS.map((card) => {
                     const quote = stock?.venues?.find((v) => v.venue === card.venue);
                     const active = selectedVenue === card.venue;
@@ -340,45 +328,14 @@ export function SendPage() {
                         onClick={() => {
                           if (!card.comingSoon) setSelectedVenue(card.venue);
                         }}
-                        style={{
-                          padding: "9px 10px",
-                          borderRadius: 6,
-                          border: active
-                            ? "1px solid var(--gold, #d4af6a)"
-                            : "1px solid rgba(255,255,255,0.12)",
-                          background: card.comingSoon
-                            ? "rgba(255,255,255,0.02)"
-                            : active
-                              ? "rgba(212, 175, 106, 0.16)"
-                              : "rgba(255,255,255,0.03)",
-                          color: "#f6efe6",
-                          opacity: card.comingSoon ? 0.55 : 1,
-                          textAlign: "left",
-                          cursor: card.comingSoon ? "not-allowed" : "pointer",
-                          fontSize: 12,
-                        }}
+                        className={`send-choice-card${active ? " send-choice-card-active" : ""}${card.comingSoon ? " send-choice-card-soon" : ""}`}
                       >
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
-                          <span style={{ fontWeight: 700 }}>{card.title}</span>
-                          {card.comingSoon ? (
-                            <span
-                              style={{
-                                fontSize: 9,
-                                fontFamily: "monospace",
-                                padding: "1px 5px",
-                                borderRadius: 4,
-                                background: "rgba(212, 175, 106, 0.2)",
-                                color: "var(--gold, #d4af6a)",
-                              }}
-                            >
-                              SOON
-                            </span>
-                          ) : null}
+                        <div className="send-choice-head">
+                          <span className="send-choice-title">{card.title}</span>
+                          {card.comingSoon ? <span className="send-soon-badge">SOON</span> : null}
                         </div>
-                        <div style={{ opacity: 0.78, fontFamily: "monospace", fontSize: 11, marginTop: 2 }}>
-                          {quote
-                            ? `${quote.ticker} · $${quote.priceUsd}`
-                            : card.subtitle}
+                        <div className="send-choice-sub">
+                          {quote ? `${quote.ticker} · $${quote.priceUsd}` : card.subtitle}
                         </div>
                       </button>
                     );
@@ -387,8 +344,8 @@ export function SendPage() {
               </div>
 
               {/* Step 3: Recipient Email or Wallet Address (Strict Chain Enforcement) */}
-              <div style={{ marginBottom: 18 }}>
-                <p className="send-label send-label-small" style={{ marginBottom: 8 }}>
+              <div className="send-step-group">
+                <p className="send-section-label">
                   3. RECIPIENT EMAIL OR {selectedVenue === "base_mainnet" ? "BASE (0x...)" : "SOLANA"} WALLET
                 </p>
                 <input
@@ -397,47 +354,40 @@ export function SendPage() {
                   onChange={(e) => setRecipientInput(e.target.value)}
                   placeholder={
                     selectedVenue === "base_mainnet"
-                      ? "friend@email.com or 0x742d...f44e (Base Mainnet)"
-                      : "friend@email.com or Solana wallet address (base58)"
+                      ? "friend@email.com or 0x742d...f44e"
+                      : "friend@email.com or Solana address"
                   }
                   aria-label="Recipient email or compatible wallet address"
-                  style={{
-                    width: "100%",
-                    padding: "11px 12px",
-                    borderRadius: 6,
-                    background: "rgba(255,255,255,0.04)",
-                    border:
-                      recipientInput.trim() === ""
-                        ? "1px solid rgba(255,255,255,0.16)"
-                        : recipientCheck.ok
-                          ? "1px solid #4ade80"
-                          : "1px solid #f87171",
-                    color: "#f6efe6",
-                    fontFamily: "monospace",
-                    fontSize: 13,
-                    outline: "none",
-                  }}
+                  className={`send-recipient-input${
+                    recipientInput.trim() === ""
+                      ? ""
+                      : recipientCheck.ok
+                        ? " send-recipient-ok"
+                        : " send-recipient-err"
+                  }`}
                 />
                 {recipientInput.trim() !== "" ? (
                   recipientCheck.ok ? (
-                    <p style={{ marginTop: 6, fontSize: 12, color: "#86efac" }}>
+                    <p className="send-recipient-msg send-recipient-msg-ok">
                       {recipientCheck.kind === "email"
-                        ? `✓ Email verified — claim link will strictly require a ${selectedVenue === "base_mainnet" ? "Base Mainnet (0x...)" : "Solana"} wallet when opened.`
-                        : `✓ Valid ${selectedVenue === "base_mainnet" ? "Base Mainnet (EVM)" : "Solana"} wallet address — chain compatibility verified.`}
+                        ? `✓ Email verified — claim link strictly enforces a ${selectedVenue === "base_mainnet" ? "Base Mainnet (0x...)" : "Solana"} wallet.`
+                        : `✓ Valid ${selectedVenue === "base_mainnet" ? "Base Mainnet (EVM)" : "Solana"} wallet address.`}
                     </p>
                   ) : (
-                    <p role="alert" style={{ marginTop: 6, fontSize: 12, color: "#fca5a5", fontWeight: 600 }}>
+                    <p role="alert" className="send-recipient-msg send-recipient-msg-err">
                       ✕ {recipientCheck.message}
                     </p>
                   )
                 ) : (
-                  <p className="send-hint" style={{ marginTop: 6 }}>
-                    Strict chain enforcement active: mismatched wallet addresses are blocked before signing.
+                  <p className="send-hint" style={{ marginTop: 8 }}>
+                    Strict chain compatibility active: mismatched addresses are blocked automatically.
                   </p>
                 )}
               </div>
 
               <SendFields
+                activeVenue={selectedVenue}
+                fundingAsset={fundingAsset}
                 stocks={stocks}
                 selected={stock === null ? null : stock.address}
                 onSelect={setSelected}

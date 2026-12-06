@@ -1,144 +1,172 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { displayName, type Stock, type StocksState } from "@/lib/stocks";
 import { opensText, usd } from "./format";
 
-/** True unless the market is known to be closed. Checks live market status and quotes. */
+/** True unless the market is known to be closed. */
 export function isTradable(stock: Stock): boolean {
   return stock.market.open !== false;
 }
 
-function StockLogo({ symbol }: { symbol: string }) {
-  const s = symbol.toUpperCase().replace(/B$/, "");
+/** High-contrast 38x38 inline SVG stock logos with crisp backgrounds so every emblem pops on dark surfaces. */
+export function StockLogo({ symbol, size = 38 }: { symbol: string; size?: number }) {
+  const s = symbol.toUpperCase().replace(/[BCX]$/, "");
+  const wrapStyle = {
+    width: size,
+    height: size,
+    minWidth: size,
+    borderRadius: "50%",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    border: "1.5px solid rgba(212, 175, 106, 0.45)",
+    boxShadow: "0 2px 8px rgba(0, 0, 0, 0.35)",
+    overflow: "hidden",
+    flexShrink: 0,
+  } as const;
+
   switch (s) {
     case "AAPL":
       return (
-        <span className="send-logo send-logo-apple" aria-hidden="true">
-          <svg viewBox="0 0 28 28" width="28" height="28" fill="none">
-            <circle cx="14" cy="14" r="14" fill="#242426" />
-            <path fill="#ffffff" d="M15.5 19.8c-.6.9-1.2 1.7-2.1 1.7-.9 0-1.2-.6-2.3-.6s-1.4.6-2.3.6c-.9 0-1.6-.9-2.2-1.8-1.2-1.8-2.1-5-1-7.2.6-1.1 1.7-1.8 2.9-1.8.9 0 1.8.6 2.3.6.6 0 1.6-.7 2.7-.6.5 0 1.8.2 2.6 1.4-.1.1-1.5.9-1.5 2.7 0 2.2 1.9 2.9 1.9 2.9-.3 1-1 2.1-1.5 2.8zM13.7 10.3c.4-.6.7-1.3.6-2.1-.7 0-1.5.5-1.9 1-.4.5-.8 1.3-.7 2 .8 0 1.5-.4 2-.9z" />
+        <span style={{ ...wrapStyle, background: "#ffffff" }} aria-hidden="true">
+          <svg viewBox="0 0 28 28" width={size} height={size} fill="none">
+            <rect width="28" height="28" rx="14" fill="#ffffff" />
+            <path
+              fill="#111111"
+              d="M17.2 20.1c-.7 1-1.4 1.9-2.4 1.9-.9 0-1.3-.6-2.4-.6s-1.5.6-2.4.6c-1 0-1.8-1-2.5-2-1.4-2-2.4-5.6-1.1-8 .7-1.2 1.9-2 3.2-2 1 0 1.9.7 2.5.7.6 0 1.7-.8 2.9-.7.6 0 2 .2 2.9 1.6-.1.1-1.7 1-1.7 3 0 2.4 2.1 3.2 2.1 3.2-.3 1.1-1.1 2.3-1.1 2.3zM15.1 9.6c.5-.6.8-1.4.7-2.3-.8 0-1.7.5-2.2 1.1-.5.5-.9 1.4-.8 2.2.9.1 1.8-.4 2.3-1z"
+            />
           </svg>
         </span>
       );
     case "NVDA":
       return (
-        <span className="send-logo send-logo-nvda" aria-hidden="true">
-          <svg viewBox="0 0 28 28" width="28" height="28" fill="none">
-            <circle cx="14" cy="14" r="14" fill="#0c170c" />
-            <path fill="#76B900" d="M14 6C9.6 6 6 9.6 6 14c0 3.3 2 6.1 4.9 7.3v-2.1c-1.8-1-3-3-3-5.2 0-3.3 2.7-6 6-6 2.3 0 4.2 1.3 5.2 3.1h2.2C20.1 8.5 17.3 6 14 6zm0 4c-2.2 0-4 1.8-4 4 0 1.6 1 3 2.4 3.6v-1.7c-.6-.4-1-1.1-1-1.9 0-1.4 1.1-2.5 2.5-2.5 1 0 1.9.6 2.3 1.5h1.7C17.4 11.4 15.8 10 14 10zm-1.1 6.5c-.3 0-.5-.2-.5-.5s.2-.5.5-.5.5.2.5.5-.2.5-.5.5z" />
+        <span style={{ ...wrapStyle, background: "#142600" }} aria-hidden="true">
+          <svg viewBox="0 0 28 28" width={size} height={size} fill="none">
+            <rect width="28" height="28" rx="14" fill="#182e00" />
+            <path
+              fill="#86d900"
+              d="M14 5.5C9.3 5.5 5.5 9.3 5.5 14c0 3.5 2.1 6.5 5.2 7.8v-2.2c-1.9-1.1-3.2-3.2-3.2-5.6 0-3.6 2.9-6.5 6.5-6.5 2.4 0 4.5 1.4 5.6 3.3h2.4C20.6 8.2 17.5 5.5 14 5.5zm0 4.3c-2.3 0-4.2 1.9-4.2 4.2 0 1.7 1.1 3.2 2.6 3.9v-1.8c-.7-.4-1.1-1.2-1.1-2.1 0-1.5 1.2-2.7 2.7-2.7 1.1 0 2 .6 2.5 1.6h1.9C17.7 11.3 16 9.8 14 9.8z"
+            />
           </svg>
         </span>
       );
     case "TSLA":
       return (
-        <span className="send-logo send-logo-tsla" aria-hidden="true">
-          <svg viewBox="0 0 28 28" width="28" height="28" fill="none">
-            <circle cx="14" cy="14" r="14" fill="#E82127" />
-            <path fill="#ffffff" d="M14 8.5c1.8 0 3.8.3 5.5 1-.4.8-1 1.2-1.7 1.3-1.2-.4-2.5-.5-3.8-.5-1.3 0-2.6.1-3.8.5-.7-.1-1.3-.5-1.7-1.3 1.7-.7 3.7-1 5.5-1zm0 3.2c1.7 0 3.4.2 4.9.8-.3.7-.8 1-1.4 1.1-1.1-.3-2.3-.4-3.5-.4-1.2 0-2.4.1-3.5.4-.6-.1-1.1-.4-1.4-1.1 1.5-.6 3.2-.8 4.9-.8zm-1.1 2.8h2.2v7h-2.2v-7z" />
+        <span style={{ ...wrapStyle, background: "#E82127" }} aria-hidden="true">
+          <svg viewBox="0 0 28 28" width={size} height={size} fill="none">
+            <rect width="28" height="28" rx="14" fill="#E82127" />
+            <path
+              fill="#ffffff"
+              d="M14 8c2 0 4.2.3 6 1.1-.4.9-1.1 1.3-1.8 1.4-1.3-.4-2.7-.6-4.2-.6-1.5 0-2.9.2-4.2.6-.7-.1-1.4-.5-1.8-1.4C9.8 8.3 12 8 14 8zm0 3.4c1.8 0 3.7.2 5.3.9-.3.8-.9 1.1-1.5 1.2-1.2-.3-2.5-.4-3.8-.4-1.3 0-2.6.1-3.8.4-.6-.1-1.2-.4-1.5-1.2 1.6-.7 3.5-.9 5.3-.9zm-1.2 3h2.4v7.4h-2.4v-7.4z"
+            />
           </svg>
         </span>
       );
     case "MSFT":
       return (
-        <span className="send-logo send-logo-msft" aria-hidden="true">
-          <svg viewBox="0 0 28 28" width="28" height="28" fill="none">
-            <circle cx="14" cy="14" r="14" fill="#242424" />
-            <rect x="8" y="8" width="5.4" height="5.4" rx="0.5" fill="#F25022" />
-            <rect x="14.6" y="8" width="5.4" height="5.4" rx="0.5" fill="#7FBA00" />
-            <rect x="8" y="14.6" width="5.4" height="5.4" rx="0.5" fill="#00A4EF" />
-            <rect x="14.6" y="14.6" width="5.4" height="5.4" rx="0.5" fill="#FFB900" />
+        <span style={{ ...wrapStyle, background: "#ffffff" }} aria-hidden="true">
+          <svg viewBox="0 0 28 28" width={size} height={size} fill="none">
+            <rect width="28" height="28" rx="14" fill="#ffffff" />
+            <rect x="7" y="7" width="6.2" height="6.2" rx="0.8" fill="#F25022" />
+            <rect x="14.8" y="7" width="6.2" height="6.2" rx="0.8" fill="#7FBA00" />
+            <rect x="7" y="14.8" width="6.2" height="6.2" rx="0.8" fill="#00A4EF" />
+            <rect x="14.8" y="14.8" width="6.2" height="6.2" rx="0.8" fill="#FFB900" />
           </svg>
         </span>
       );
     case "AMZN":
       return (
-        <span className="send-logo send-logo-amzn" aria-hidden="true">
-          <svg viewBox="0 0 28 28" width="28" height="28" fill="none">
-            <circle cx="14" cy="14" r="14" fill="#232F3E" />
-            <text x="14" y="15.2" textAnchor="middle" fill="#FFFFFF" fontSize="13" fontFamily="system-ui, sans-serif" fontWeight="bold">a</text>
-            <path d="M9 18.5c2.8 1.8 7.2 1.8 10 0" stroke="#FF9900" strokeWidth="1.6" strokeLinecap="round" />
-            <path d="M19.2 17.5l.8 1.4-1.6.2" fill="#FF9900" />
+        <span style={{ ...wrapStyle, background: "#232F3E" }} aria-hidden="true">
+          <svg viewBox="0 0 28 28" width={size} height={size} fill="none">
+            <rect width="28" height="28" rx="14" fill="#232F3E" />
+            <text x="14" y="16" textAnchor="middle" fill="#FFFFFF" fontSize="14" fontFamily="system-ui, sans-serif" fontWeight="800">
+              a
+            </text>
+            <path d="M8.5 19.2c3 2 8 2 11 0" stroke="#FF9900" strokeWidth="1.9" strokeLinecap="round" />
+            <path d="M19.8 18.1l.9 1.6-1.8.2" fill="#FF9900" />
           </svg>
         </span>
       );
     case "GOOGL":
       return (
-        <span className="send-logo send-logo-googl" aria-hidden="true">
-          <svg viewBox="0 0 28 28" width="28" height="28" fill="none">
-            <circle cx="14" cy="14" r="14" fill="#FFFFFF" />
-            <path fill="#4285F4" d="M19.8 14.2c0-.5 0-.9-.1-1.4H14v2.7h3.3c-.1.8-.6 1.5-1.3 2v1.6h2.1c1.2-1.1 1.9-2.8 1.9-4.9z" />
-            <path fill="#34A853" d="M14 20c1.7 0 3.1-.6 4.1-1.5l-2.1-1.6c-.6.4-1.3.6-2 .6-1.5 0-2.8-1-3.3-2.4H8.5v1.7C9.5 18.7 11.6 20 14 20z" />
-            <path fill="#FBBC05" d="M10.7 15.1c-.1-.4-.2-.8-.2-1.1s.1-.8.2-1.1V11.2H8.5c-.4.9-.7 1.8-.7 2.8s.2 1.9.7 2.8l2.2-1.7z" />
-            <path fill="#EA4335" d="M14 9.9c.9 0 1.7.3 2.4.9l1.8-1.8C17.1 8 15.7 7.4 14 7.4c-2.4 0-4.5 1.3-5.5 3.3l2.2 1.7c.5-1.4 1.8-2.5 3.3-2.5z" />
+        <span style={{ ...wrapStyle, background: "#ffffff" }} aria-hidden="true">
+          <svg viewBox="0 0 28 28" width={size} height={size} fill="none">
+            <rect width="28" height="28" rx="14" fill="#FFFFFF" />
+            <path fill="#4285F4" d="M20.4 14.2c0-.5 0-1-.1-1.5H14v2.9h3.6c-.2.9-.7 1.6-1.4 2.1v1.7h2.3c1.3-1.2 1.9-3 1.9-5.2z" />
+            <path fill="#34A853" d="M14 20.6c1.8 0 3.3-.6 4.4-1.6l-2.2-1.7c-.6.4-1.4.7-2.2.7-1.6 0-3-1.1-3.5-2.6H8.2v1.8C9.3 19.3 11.5 20.6 14 20.6z" />
+            <path fill="#FBBC05" d="M10.5 15.4c-.1-.4-.2-.9-.2-1.4s.1-1 .2-1.4v-1.8H8.2c-.5 1-.8 2-.8 3.2s.3 2.2.8 3.2l2.3-1.8z" />
+            <path fill="#EA4335" d="M14 9.9c1 0 1.8.3 2.5 1l1.9-1.9C17.3 7.9 15.8 7.3 14 7.3c-2.5 0-4.7 1.4-5.8 3.5l2.3 1.8c.5-1.5 1.9-2.7 3.5-2.7z" />
           </svg>
         </span>
       );
     case "META":
       return (
-        <span className="send-logo send-logo-meta" aria-hidden="true">
-          <svg viewBox="0 0 28 28" width="28" height="28" fill="none">
-            <circle cx="14" cy="14" r="14" fill="#182030" />
-            <path fill="#0081FB" d="M18.8 10.5c-1.3 0-2.5.8-3.4 1.9-.3.4-.6.8-.9 1.2-.5-.7-1.1-1.5-1.9-2.1-.9-.7-2-1-3.1-1C7.3 10.5 5.5 12.3 5.5 14.5s1.8 4 4 4c1.3 0 2.5-.6 3.4-1.6.4-.5.8-1 1.1-1.5.5.7 1.1 1.5 1.9 2.1.9.7 2 1 3.1 1 2.2 0 4-1.8 4-4s-1.8-4-4.2-4zm-9.3 6.3c-1.3 0-2.3-1-2.3-2.3s1-2.3 2.3-2.3c.8 0 1.5.4 2 1.1.4.5.8 1.2 1.2 1.8-.9 1.1-2 1.7-3.2 1.7zm9.3 0c-1.2 0-2.3-.6-3.2-1.7.4-.6.8-1.3 1.2-1.8.5-.7 1.2-1.1 2-1.1 1.3 0 2.3 1 2.3 2.3s-1 2.3-2.3 2.3z" />
+        <span style={{ ...wrapStyle, background: "#0081FB" }} aria-hidden="true">
+          <svg viewBox="0 0 28 28" width={size} height={size} fill="none">
+            <rect width="28" height="28" rx="14" fill="#0081FB" />
+            <path
+              fill="#ffffff"
+              d="M18.8 10.2c-1.3 0-2.5.8-3.4 2-.3.4-.6.8-.9 1.2-.5-.7-1.1-1.5-1.9-2.1-.9-.7-2-1.1-3.1-1.1-2.3 0-4.2 1.9-4.2 4.2s1.9 4.2 4.2 4.2c1.3 0 2.5-.6 3.4-1.7.4-.5.8-1 1.1-1.5.5.7 1.1 1.5 1.9 2.1.9.7 2 1.1 3.1 1.1 2.3 0 4.2-1.9 4.2-4.2s-1.9-4.2-4.4-4.2zm-9.3 6.5c-1.3 0-2.3-1-2.3-2.3s1-2.3 2.3-2.3c.8 0 1.5.4 2 1.1.4.5.8 1.2 1.2 1.8-.9 1.1-2 1.7-3.2 1.7zm9.3 0c-1.2 0-2.3-.6-3.2-1.7.4-.6.8-1.3 1.2-1.8.5-.7 1.2-1.1 2-1.1 1.3 0 2.3 1 2.3 2.3s-1 2.3-2.3 2.3z"
+            />
           </svg>
         </span>
       );
     case "SPY":
       return (
-        <span className="send-logo send-logo-spy" aria-hidden="true">
-          <svg viewBox="0 0 28 28" width="28" height="28" fill="none">
-            <circle cx="14" cy="14" r="14" fill="#FFFFFF" />
-            <circle cx="14" cy="14" r="12.5" stroke="#167946" strokeWidth="1.5" fill="#f0faf4" />
-            <text x="14" y="16.5" textAnchor="middle" fill="#167946" fontSize="7.5" fontFamily="monospace" fontWeight="900" letterSpacing="0.5">SPDR</text>
+        <span style={{ ...wrapStyle, background: "#ffffff" }} aria-hidden="true">
+          <svg viewBox="0 0 28 28" width={size} height={size} fill="none">
+            <rect width="28" height="28" rx="14" fill="#f0faf4" />
+            <circle cx="14" cy="14" r="12" stroke="#167946" strokeWidth="1.6" />
+            <text x="14" y="16.8" textAnchor="middle" fill="#167946" fontSize="8" fontFamily="monospace" fontWeight="900">
+              SPY
+            </text>
           </svg>
         </span>
       );
     case "QQQ":
       return (
-        <span className="send-logo send-logo-qqq" aria-hidden="true">
-          <svg viewBox="0 0 28 28" width="28" height="28" fill="none">
-            <circle cx="14" cy="14" r="14" fill="#002D72" />
-            <path fill="#ffffff" d="M14 7.5L16.2 12.8L21.5 15L16.2 17.2L14 22.5L11.8 17.2L6.5 15L11.8 12.8Z" />
-            <circle cx="14" cy="15" r="2.2" fill="#002D72" />
+        <span style={{ ...wrapStyle, background: "#00338D" }} aria-hidden="true">
+          <svg viewBox="0 0 28 28" width={size} height={size} fill="none">
+            <rect width="28" height="28" rx="14" fill="#00338D" />
+            <text x="14" y="17" textAnchor="middle" fill="#FFFFFF" fontSize="8.5" fontFamily="monospace" fontWeight="900">
+              QQQ
+            </text>
           </svg>
         </span>
       );
     default:
       return (
-        <span className="send-logo send-logo-blank" aria-hidden="true">
-          {symbol.slice(0, 1)}
+        <span
+          style={{
+            ...wrapStyle,
+            background: "linear-gradient(135deg, #4a121b, #23090d)",
+            color: "#d4af6a",
+            fontWeight: 800,
+            fontSize: 15,
+          }}
+          aria-hidden="true"
+        >
+          {s.slice(0, 2)}
         </span>
       );
   }
 }
 
-function Logo({ stock }: { stock: Stock }) {
-  if (stock.logoUrl !== null) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img className="send-logo" src={stock.logoUrl} alt="" width={28} height={28} loading="lazy" referrerPolicy="no-referrer" />;
-  }
-  return <StockLogo symbol={stock.symbol} />;
-}
-
 function stockCardName(stock: Stock): string {
-  const sym = stock.symbol.toUpperCase().replace(/B$/, "");
-  if (sym === "SPY") return "SPY";
+  const sym = stock.symbol.toUpperCase().replace(/[BCX]$/, "");
+  if (sym === "SPY") return "S&P 500 ETF (SPY)";
   if (sym === "QQQ") return "Invesco QQQ";
   if (sym === "AMZN") return "Amazon";
   return displayName(stock.name);
 }
 
-function stockBackingSymbol(stock: Stock): string {
-  const sym = stock.symbol.toUpperCase();
-  return sym.endsWith("B") ? sym : `${sym}B`;
-}
-
-function Check() {
-  return (
-    <svg className="send-tile-check" viewBox="0 0 14 14" width={14} height={14} aria-hidden="true" focusable="false">
-      <path d="M2.5 7.5 L5.6 10.5 L11.5 3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+function tickerForVenue(stock: Stock, activeVenue?: "base_mainnet" | "solana_xstocks" | "stellar_coming_soon"): string {
+  if (activeVenue && stock.venues) {
+    const match = stock.venues.find((v) => v.venue === activeVenue);
+    if (match) return match.ticker;
+  }
+  return stock.symbol.toUpperCase();
 }
 
 export function StockPicker({
@@ -146,20 +174,40 @@ export function StockPicker({
   selected,
   onSelect,
   onReload,
+  activeVenue,
 }: {
   state: StocksState;
   selected: string | null;
   onSelect: (address: string) => void;
   onReload: () => void;
+  activeVenue?: "base_mainnet" | "solana_xstocks" | "stellar_coming_soon";
 }) {
+  const [open, setOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    const onPointer = (e: PointerEvent) => {
+      if (e.target instanceof Node && !containerRef.current?.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+    };
+  }, [open]);
 
   if (state.status === "loading") {
     return (
-      <div className="send-grid" aria-busy="true" aria-label="Loading stocks">
-        {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((index) => (
-          <span className="send-tile send-tile-skeleton" key={index} aria-hidden="true" />
-        ))}
+      <div className="stock-dropdown-skeleton" aria-busy="true" aria-label="Loading stocks">
+        Loading tokenized stocks...
       </div>
     );
   }
@@ -175,69 +223,121 @@ export function StockPicker({
   }
 
   const now = new Date();
-
+  const current = state.stocks.find((s) => s.address === selected) ?? state.stocks[0]!;
+  const currentTicker = tickerForVenue(current, activeVenue);
   const q = searchQuery.trim().toLowerCase();
   const visibleStocks = state.stocks.filter((stock) => {
     if (!q) return true;
+    const t = tickerForVenue(stock, activeVenue).toLowerCase();
     return (
+      t.includes(q) ||
       stock.symbol.toLowerCase().includes(q) ||
       stock.name.toLowerCase().includes(q) ||
-      stockCardName(stock).toLowerCase().includes(q) ||
-      displayName(stock.name).toLowerCase().includes(q)
+      stockCardName(stock).toLowerCase().includes(q)
     );
   });
 
   return (
-    <div className="send-picker-container">
-      <div className="send-picker-top sr-only">
-        <h2 className="send-picker-title">Stocks</h2>
-        <span className="send-picker-count">{state.stocks.length} available</span>
-      </div>
+    <div className="stock-dropdown" ref={containerRef}>
+      <p className="send-section-label">SELECT STOCK</p>
+      <button
+        type="button"
+        className="stock-dropdown-trigger"
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <div className="stock-dropdown-left">
+          <StockLogo symbol={current.symbol} size={40} />
+          <div className="stock-dropdown-meta">
+            <span className="stock-dropdown-name">{stockCardName(current)}</span>
+            <span className="stock-dropdown-ticker">{currentTicker}</span>
+          </div>
+        </div>
+        <div className="stock-dropdown-right">
+          <span className="stock-dropdown-price">
+            {current.priceUsd === null ? "—" : `$${usd(current.priceUsd)}`}
+          </span>
+          <svg
+            className={`stock-dropdown-chevron${open ? " stock-dropdown-chevron-open" : ""}`}
+            width="18"
+            height="18"
+            viewBox="0 0 18 18"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M4.5 6.75L9 11.25L13.5 6.75"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </div>
+      </button>
 
-      <div className="send-search-row sr-only">
-        <input
-          type="text"
-          className="send-search-input"
-          placeholder="Search 9 leading stocks (e.g. NVDA, Apple, Tesla)..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          aria-label="Search stocks"
-        />
-      </div>
-
-      <div className="send-grid" role="group" aria-label="Stock">
-        {visibleStocks.length === 0 ? (
-          <p className="send-empty-search">No matching stocks found.</p>
-        ) : (
-          visibleStocks.map((stock) => {
-            const open = isTradable(stock);
-            const picked = selected === stock.address;
-            return (
-              <button
-                type="button"
-                className="send-tile"
-                key={stock.address}
-                disabled={!open}
-                aria-pressed={picked}
-                data-selected={picked ? "true" : undefined}
-                data-closed={open ? undefined : "true"}
-                onClick={() => onSelect(stock.address)}
-              >
-                <Logo stock={stock} />
-                <span className="send-tile-text">
-                  <span className="send-tile-name-row">
-                    <span className="send-tile-name">{stockCardName(stock)}</span>
-                  </span>
-                  <span className="send-tile-symbol">{stockBackingSymbol(stock)}</span>
-                  {open ? null : <span className="send-tile-opens">{opensText(stock.market.nextOpenTime, now)}</span>}
-                </span>
-                <span className="send-tile-price">{stock.priceUsd === null ? "" : `$${usd(stock.priceUsd)}`}</span>
-                {picked ? <Check /> : null}
-              </button>
-            );
-          })
-        )}
-      </div>
+      {open ? (
+        <div className="stock-dropdown-menu" role="listbox" aria-label="Choose a tokenized stock">
+          <div className="stock-dropdown-search-wrap">
+            <input
+              type="text"
+              className="stock-dropdown-search"
+              placeholder="Search NVIDIA, Apple, Tesla, S&P 500..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              autoFocus
+            />
+          </div>
+          <div className="stock-dropdown-list">
+            {visibleStocks.length === 0 ? (
+              <p className="stock-dropdown-empty">No matching stocks found.</p>
+            ) : (
+              visibleStocks.map((stock) => {
+                const tradable = isTradable(stock);
+                const picked = stock.address === current.address;
+                const ticker = tickerForVenue(stock, activeVenue);
+                return (
+                  <button
+                    key={stock.address}
+                    type="button"
+                    role="option"
+                    aria-selected={picked}
+                    disabled={!tradable}
+                    className={`stock-dropdown-item${picked ? " stock-dropdown-item-active" : ""}`}
+                    onClick={() => {
+                      onSelect(stock.address);
+                      setOpen(false);
+                      setSearchQuery("");
+                    }}
+                  >
+                    <div className="stock-dropdown-left">
+                      <StockLogo symbol={stock.symbol} size={36} />
+                      <div className="stock-dropdown-meta">
+                        <span className="stock-dropdown-name">{stockCardName(stock)}</span>
+                        <span className="stock-dropdown-ticker">
+                          {ticker}
+                          {tradable ? "" : ` · ${opensText(stock.market.nextOpenTime, now)}`}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="stock-dropdown-right">
+                      <span className="stock-dropdown-price">
+                        {stock.priceUsd === null ? "—" : `$${usd(stock.priceUsd)}`}
+                      </span>
+                      {picked ? (
+                        <span className="stock-dropdown-check" aria-hidden="true">
+                          ✓
+                        </span>
+                      ) : null}
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

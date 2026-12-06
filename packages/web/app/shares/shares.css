@@ -1,0 +1,190 @@
+.shares-page {
+  min-height: 100svh;
+  background-color: var(--bg, #0e0b0a);
+  background-image:
+    radial-gradient(50% 40% at 50% 0%, rgba(74, 18, 27, 0.45), transparent 70%),
+    radial-gradient(45% 35% at 85% 90%, rgba(212, 175, 106, 0.09), transparent 70%);
+  color: var(--ink, #f6efe6);
+}
+
+.shares-main {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 36px clamp(16px, 4vw, 32px) 96px;
+}
+
+.shares-head {
+  text-align: center;
+  max-width: 720px;
+  margin: 0 auto 28px;
+}
+
+.shares-kicker {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--gold, #d4af6a);
+  text-transform: uppercase;
+}
+
+.shares-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 4.5vw, 3rem);
+  font-weight: 900;
+  line-height: 1.08;
+}
+
+.shares-sub {
+  margin: 12px auto 0;
+  font-size: 16px;
+  line-height: 1.55;
+  color: rgba(246, 239, 230, 0.78);
+}
+
+.shares-tabs {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 32px;
+}
+
+.shares-tab {
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink, #f6efe6);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 150ms, background-color 150ms, color 150ms;
+}
+
+.shares-tab-active {
+  border-color: var(--gold, #d4af6a);
+  background: rgba(212, 175, 106, 0.16);
+  color: var(--gold, #d4af6a);
+}
+
+.shares-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .shares-grid {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr);
+    gap: 32px;
+  }
+}
+
+.shares-card {
+  padding: clamp(18px, 3vw, 26px);
+  border-radius: 16px;
+  border: 1px solid rgba(212, 175, 106, 0.25);
+  background: linear-gradient(180deg, rgba(28, 16, 18, 0.9), rgba(16, 11, 11, 0.96));
+  box-shadow: 0 20px 52px rgba(0, 0, 0, 0.42);
+}
+
+.shares-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.shares-card-title {
+  margin: 0 0 14px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold, #d4af6a);
+}
+
+.shares-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shares-holding-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink, #f6efe6);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms, background-color 150ms;
+}
+
+.shares-holding-btn:hover {
+  border-color: rgba(212, 175, 106, 0.5);
+  background: rgba(212, 175, 106, 0.08);
+}
+
+.shares-holding-active {
+  border-color: var(--gold, #d4af6a);
+  background: rgba(212, 175, 106, 0.14);
+}
+
+.shares-holding-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.shares-holding-amount {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.shares-holding-meta {
+  font-size: 13px;
+  color: rgba(246, 239, 230, 0.72);
+  margin-top: 2px;
+}
+
+.shares-holding-right {
+  text-align: right;
+}
+
+.shares-holding-usd {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--gold, #d4af6a);
+}
+
+.shares-holding-cert {
+  font-size: 12px;
+  color: rgba(246, 239, 230, 0.68);
+  margin-top: 2px;
+}
+
+.shares-side-col {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.shares-nft-item {
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 175, 106, 0.28);
+  background: rgba(74, 18, 27, 0.28);
+  font-size: 14px;
+  line-height: 1.45;
+}

@@ -95,6 +95,8 @@ export function ConnectRow({ wallet }: { wallet: WalletView }) {
 export type FormProps = {
   chain?: "stellar";
   onChainChange?: (chain: "stellar") => void;
+  activeVenue?: "base_mainnet" | "solana_xstocks" | "stellar_coming_soon";
+  fundingAsset?: "XLM" | "USDC";
   stocks: StocksState;
   selected: string | null;
   onSelect: (address: string) => void;
@@ -129,9 +131,16 @@ export function SendFields(props: FormProps) {
 
   return (
     <fieldset className="send-fields" disabled={locked}>
-      <StockPicker state={props.stocks} selected={props.selected} onSelect={props.onSelect} onReload={props.onReloadStocks} />
+      <StockPicker
+        state={props.stocks}
+        selected={props.selected}
+        onSelect={props.onSelect}
+        onReload={props.onReloadStocks}
+        activeVenue={props.activeVenue}
+      />
 
       <div className="send-block">
+        <p className="send-section-label">AMOUNT (USD)</p>
         <div className="send-chips" role="group" aria-label="Amount in US dollars">
           {PRESETS.map((preset) => (
             <button type="button" className="send-chip" key={preset} aria-pressed={choice === preset} onClick={() => props.onChoice(preset)}>
@@ -187,6 +196,7 @@ export function SendFields(props: FormProps) {
       </div>
 
       <div className="send-block">
+        <p className="send-section-label">DAYS CLAIMABLE (PRINTED ON CERTIFICATE)</p>
         <div className="send-chips" role="group" aria-label="How long the gift lasts">
           {LIFETIMES.map((option) => (
             <button type="button" className="send-chip" key={option} aria-pressed={days === option} onClick={() => props.onDays(option)}>
@@ -200,7 +210,9 @@ export function SendFields(props: FormProps) {
       <dl className="send-summary">
         <div className="send-summary-row">
           <dt>THE SHARE</dt>
-          <dd>{amount > 0 ? usd(amount) : "0.00"} USDC</dd>
+          <dd>
+            ${amount > 0 ? usd(amount) : "0.00"} ({props.fundingAsset ?? "XLM"} on Stellar)
+          </dd>
         </div>
         <div className="send-summary-row">
           <dt>GIFT WRAP</dt>

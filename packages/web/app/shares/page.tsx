@@ -1,11 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Certificate, SAVED_CERTS_KEY, type SavedCertificateRecord } from "@/components/hero/Certificate";
 import { Grain } from "@/components/hero/Grain";
 import { SiteNav } from "@/components/nav/SiteNav";
+import { StockLogo } from "@/components/send/StockPicker";
 import { useStocks } from "@/lib/stocks";
+import "./shares.css";
 
 const DRAWN = { "--hand": 1 } as CSSProperties;
 
@@ -70,7 +71,7 @@ export default function MySharesPage() {
         if (Array.isArray(parsed)) setSavedCerts(parsed);
       }
     } catch {
-      // Ignore storage read errors
+      // Ignore storage errors
     }
   }, []);
 
@@ -99,40 +100,18 @@ export default function MySharesPage() {
   const activeWorth = (activeHolding.shares * activePrice).toFixed(2);
 
   return (
-    <div style={{ minHeight: "100vh", background: "var(--bg, #0e0b0a)", color: "var(--ink, #f6efe6)" }}>
+    <div className="shares-page">
       <SiteNav page="shares" />
-      <main style={{ maxWidth: 1120, margin: "0 auto", padding: "36px 20px 80px" }}>
-        <header style={{ marginBottom: 28, display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 16 }}>
-          <div>
-            <p style={{ fontSize: 11, fontFamily: "monospace", letterSpacing: "0.18em", color: "var(--gold, #d4af6a)", marginBottom: 8 }}>
-              RECIPIENT PORTFOLIO · SHARES &amp; CERTIFICATES
-            </p>
-            <h1 style={{ fontFamily: 'Georgia, "Times New Roman", serif', fontSize: 38, lineHeight: 1.1, margin: 0 }}>
-              My Shares &amp; Share Certificates
-            </h1>
-            <p style={{ marginTop: 8, opacity: 0.78, maxWidth: 640, fontSize: 15 }}>
-              View your available tokenized stocks across Base Mainnet and Solana alongside your verifiable maroon-and-gold Share Certificate NFTs.
-            </p>
-          </div>
-          <Link
-            href="/send"
-            prefetch={false}
-            style={{
-              padding: "11px 18px",
-              borderRadius: 6,
-              background: "var(--gold, #d4af6a)",
-              color: "#1a0b0e",
-              fontWeight: 700,
-              fontSize: 13,
-              textDecoration: "none",
-            }}
-          >
-            + Send a Stock Gift
-          </Link>
+      <main className="shares-main">
+        <header className="shares-head">
+          <p className="shares-kicker">RECIPIENT PORTFOLIO · SHARES &amp; CERTIFICATES</p>
+          <h1 className="shares-title">My Shares &amp; Certificates</h1>
+          <p className="shares-sub">
+            Inspect your available tokenized stocks on Base Mainnet and Solana alongside your verifiable maroon-and-gold Share Certificate NFTs.
+          </p>
         </header>
 
-        {/* Chain Filter Pills */}
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 24 }}>
+        <div className="shares-tabs" role="tablist" aria-label="Filter by chain">
           {(
             [
               { id: "all", label: "All Chains" },
@@ -140,45 +119,27 @@ export default function MySharesPage() {
               { id: "solana_xstocks", label: "Solana (xStocks)" },
               { id: "stellar_coming_soon", label: "Stellar (Coming Soon)" },
             ] as const
-          ).map((tab) => {
-            const active = chainTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setChainTab(tab.id)}
-                style={{
-                  padding: "8px 14px",
-                  borderRadius: 999,
-                  border: active ? "1px solid var(--gold, #d4af6a)" : "1px solid rgba(255,255,255,0.14)",
-                  background: active ? "rgba(212, 175, 106, 0.16)" : "rgba(255,255,255,0.03)",
-                  color: active ? "var(--gold, #d4af6a)" : "#f6efe6",
-                  fontSize: 12,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={chainTab === tab.id}
+              onClick={() => setChainTab(tab.id)}
+              className={`shares-tab${chainTab === tab.id ? " shares-tab-active" : ""}`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.3fr) minmax(0, 0.9fr)", gap: 28, alignItems: "start" }}>
-          {/* Left: Interactive Maroon-and-Gold Certificate Preview & IPFS NFT Save */}
-          <section
-            style={{
-              padding: 20,
-              borderRadius: 12,
-              border: "1px solid rgba(212, 175, 106, 0.25)",
-              background: "rgba(255,255,255,0.02)",
-            }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-              <span style={{ fontSize: 11, fontFamily: "monospace", letterSpacing: "0.14em", opacity: 0.78 }}>
-                ACTIVE SHARE CERTIFICATE · #{activeHolding.serial}
+        <div className="shares-grid">
+          <section className="shares-card">
+            <div className="shares-card-head">
+              <span className="shares-card-title" style={{ margin: 0 }}>
+                SHARE CERTIFICATE · #{activeHolding.serial}
               </span>
-              <span style={{ fontSize: 11, fontFamily: "monospace", color: "var(--gold, #d4af6a)" }}>
+              <span style={{ fontSize: 13, fontFamily: "var(--font-mono)", color: "var(--gold, #d4af6a)", fontWeight: 700 }}>
                 CLAIMABLE FOR {activeHolding.claimableDays} DAYS
               </span>
             </div>
@@ -202,25 +163,15 @@ export default function MySharesPage() {
             </div>
           </section>
 
-          {/* Right: Available Shares List + Saved Wallet NFT Certificates */}
-          <section style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-            <div
-              style={{
-                padding: 20,
-                borderRadius: 12,
-                border: "1px solid rgba(255,255,255,0.12)",
-                background: "rgba(255,255,255,0.025)",
-              }}
-            >
-              <h2 style={{ fontSize: 13, fontFamily: "monospace", letterSpacing: "0.14em", color: "var(--gold, #d4af6a)", margin: "0 0 14px" }}>
-                YOUR AVAILABLE SHARES
-              </h2>
+          <section className="shares-side-col">
+            <div className="shares-card">
+              <h2 className="shares-card-title">Your Available Shares</h2>
               {chainTab === "stellar_coming_soon" ? (
-                <p style={{ fontSize: 13, opacity: 0.78, lineHeight: 1.5 }}>
+                <p style={{ fontSize: 15, lineHeight: 1.55, color: "rgba(246, 239, 230, 0.78)", margin: 0 }}>
                   Native Stellar SAC share settlement is <strong>Coming Soon</strong>. Today, Stellar powers your XLM &amp; USDC funding rail and Soroban certificate verification while shares settle on Base Mainnet and Solana.
                 </p>
               ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <div className="shares-list">
                   {filteredHoldings.map((h) => {
                     const p = priceMap[h.symbol] ?? (h.symbol === "NVDA" ? 142.2 : 228.5);
                     const usdVal = (h.shares * p).toFixed(2);
@@ -230,31 +181,22 @@ export default function MySharesPage() {
                         key={h.id}
                         type="button"
                         onClick={() => setSelectedHoldingId(h.id)}
-                        style={{
-                          padding: "12px 14px",
-                          borderRadius: 8,
-                          border: selected ? "1px solid var(--gold, #d4af6a)" : "1px solid rgba(255,255,255,0.1)",
-                          background: selected ? "rgba(212, 175, 106, 0.12)" : "rgba(255,255,255,0.02)",
-                          color: "#f6efe6",
-                          textAlign: "left",
-                          cursor: "pointer",
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          gap: 12,
-                        }}
+                        className={`shares-holding-btn${selected ? " shares-holding-active" : ""}`}
                       >
-                        <div>
-                          <div style={{ fontWeight: 700, fontSize: 15 }}>
-                            {h.shares.toFixed(4)} {h.ticker}
-                          </div>
-                          <div style={{ fontSize: 11, fontFamily: "monospace", opacity: 0.72, marginTop: 2 }}>
-                            {h.chainLabel} · {h.claimableDays}d window
+                        <div className="shares-holding-left">
+                          <StockLogo symbol={h.symbol} size={40} />
+                          <div>
+                            <div className="shares-holding-amount">
+                              {h.shares.toFixed(4)} {h.ticker}
+                            </div>
+                            <div className="shares-holding-meta">
+                              {h.chainLabel} · {h.claimableDays}d window
+                            </div>
                           </div>
                         </div>
-                        <div style={{ textAlign: "right" }}>
-                          <div style={{ fontWeight: 700, color: "var(--gold, #d4af6a)", fontSize: 15 }}>${usdVal}</div>
-                          <div style={{ fontSize: 11, opacity: 0.7 }}>Cert #{h.serial}</div>
+                        <div className="shares-holding-right">
+                          <div className="shares-holding-usd">${usdVal}</div>
+                          <div className="shares-holding-cert">Cert #{h.serial}</div>
                         </div>
                       </button>
                     );
@@ -263,45 +205,32 @@ export default function MySharesPage() {
               )}
             </div>
 
-            <div
-              style={{
-                padding: 20,
-                borderRadius: 12,
-                border: "1px solid rgba(255,255,255,0.12)",
-                background: "rgba(255,255,255,0.025)",
-              }}
-            >
-              <h2 style={{ fontSize: 13, fontFamily: "monospace", letterSpacing: "0.14em", color: "var(--gold, #d4af6a)", margin: "0 0 12px" }}>
-                SAVED CERTIFICATE NFTs (WALLET &amp; IPFS)
-              </h2>
+            <div className="shares-card">
+              <h2 className="shares-card-title">Saved Certificate NFTs (Wallet &amp; IPFS)</h2>
               {savedCerts.length === 0 ? (
-                <p style={{ fontSize: 13, opacity: 0.75, margin: 0, lineHeight: 1.5 }}>
+                <p style={{ fontSize: 14, lineHeight: 1.55, color: "rgba(246, 239, 230, 0.75)", margin: 0 }}>
                   Click <strong>Save Certificate NFT to Wallet (IPFS)</strong> below any certificate to pin its maroon-and-gold SVG and NFT metadata to Pinata IPFS and store it here.
                 </p>
               ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                <div className="shares-list">
                   {savedCerts.map((cert) => (
-                    <div
-                      key={cert.svgCid}
-                      style={{
-                        padding: 12,
-                        borderRadius: 8,
-                        border: "1px solid rgba(212, 175, 106, 0.25)",
-                        background: "rgba(74, 18, 27, 0.25)",
-                        fontSize: 12,
-                      }}
-                    >
+                    <div key={cert.svgCid} className="shares-nft-item">
                       <div style={{ fontWeight: 700 }}>
                         Cert #{cert.serial} · {cert.figure} {cert.holding}
                       </div>
-                      <div style={{ fontFamily: "monospace", opacity: 0.78, marginTop: 4 }}>
+                      <div style={{ fontFamily: "var(--font-mono)", fontSize: 12, opacity: 0.8, marginTop: 4 }}>
                         {cert.venueLabel} · {cert.claimableLabel}
                       </div>
-                      <div style={{ marginTop: 6, display: "flex", gap: 12, fontFamily: "monospace" }}>
-                        <a href={cert.gatewayUrl} target="_blank" rel="noopener noreferrer" style={{ color: "var(--gold, #d4af6a)", textDecoration: "underline" }}>
+                      <div style={{ marginTop: 8, display: "flex", gap: 12, fontFamily: "var(--font-mono)", fontSize: 12 }}>
+                        <a
+                          href={cert.gatewayUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ color: "var(--gold, #d4af6a)", textDecoration: "underline" }}
+                        >
                           Open IPFS SVG
                         </a>
-                        <span style={{ opacity: 0.65 }}>CID: {cert.metadataCid.slice(0, 14)}…</span>
+                        <span style={{ opacity: 0.7 }}>CID: {cert.metadataCid.slice(0, 14)}…</span>
                       </div>
                     </div>
                   ))}

@@ -1,26 +1,27 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { VMark } from "@/components/hero/VMark";
 import "./nav.css";
 
+const NAV_ITEMS = [
+  { href: "/send", label: "Send Gift" },
+  { href: "/shares", label: "My Shares" },
+  { href: "/verify", label: "Verify" },
+  { href: "/docs", label: "Docs" },
+] as const;
+
 /**
- * Persistent top navigation bar across all pages:
- * viapp | Send Gift | My Shares | Verify | Docs | CTA
+ * Centered top navigation bar with clear, readable menu text and an accessible dropdown menu.
  */
 export function SiteNav({ page = "landing" }: { page?: "landing" | "send" | "home" | "shares" }) {
-  const onSend = page === "send" || page === "home" || page === "shares";
+  const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const sheetId = useId();
-  const brand = (
-    <>
-      <VMark width={18} />
-      <span className="site-wordmark">viapp</span>
-    </>
-  );
 
   useEffect(() => {
     if (!open) return;
@@ -46,64 +47,92 @@ export function SiteNav({ page = "landing" }: { page?: "landing" | "send" | "hom
   const close = () => setOpen(false);
 
   return (
-    <nav className="site-nav" aria-label="Main">
-      {onSend ? (
+    <header className="site-nav-wrap">
+      <nav className="site-nav" aria-label="Main">
         <Link className="site-brand site-brand-link" href="/" aria-label="viapp, home">
-          {brand}
+          <VMark width={22} />
+          <span className="site-wordmark">viapp</span>
         </Link>
-      ) : (
-        <div className="site-brand">{brand}</div>
-      )}
-      <div className="site-nav-right">
+
         <div className="site-links">
-          <Link className="site-link" href="/send" prefetch={false}>
-            Send Gift
-          </Link>
-          <Link className="site-link" href="/shares" prefetch={false}>
-            My Shares
-          </Link>
-          <Link className="site-link" href="/verify" prefetch={false}>
-            Verify
-          </Link>
-          <Link className="site-link" href="/docs" prefetch={false}>
-            Docs
-          </Link>
+          {NAV_ITEMS.map((item) => {
+            const active = pathname === item.href || (item.href === "/send" && page === "send");
+            return (
+              <Link
+                key={item.href}
+                className={`site-link${active ? " site-link-active" : ""}`}
+                href={item.href}
+                prefetch={false}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
         </div>
-        <button
-          type="button"
-          className="site-menu-button"
-          ref={button}
-          aria-expanded={open}
-          aria-controls={sheetId}
-          onClick={() => setOpen((current) => !current)}
-        >
-          <span className="site-menu-label">{open ? "CLOSE" : "MENU"}</span>
-        </button>
-        {page === "send" ? null : (
-          <Link className="site-nav-cta" href="/send" prefetch={false}>
-            Send a gift
-          </Link>
-        )}
-      </div>
-      <div className="site-sheet" id={sheetId} ref={sheet} hidden={!open}>
-        <Link className="site-sheet-link" href="/send" prefetch={false} onClick={close}>
-          <span className="site-sheet-label">Send Gift</span>
-        </Link>
-        <Link className="site-sheet-link" href="/shares" prefetch={false} onClick={close}>
-          <span className="site-sheet-label">My Shares &amp; Certificates</span>
-        </Link>
-        <Link className="site-sheet-link" href="/verify" prefetch={false} onClick={close}>
-          <span className="site-sheet-label">Verify</span>
-        </Link>
-        <Link className="site-sheet-link" href="/docs" prefetch={false} onClick={close}>
-          <span className="site-sheet-label">Docs</span>
-        </Link>
-        {onSend ? (
-          <Link className="site-sheet-link" href="/" prefetch={false} onClick={close}>
-            <span className="site-sheet-label">Home</span>
-          </Link>
-        ) : null}
-      </div>
-    </nav>
+
+        <div className="site-nav-right">
+          {page === "send" ? (
+            <Link className="site-nav-cta" href="/shares" prefetch={false}>
+              My Shares
+            </Link>
+          ) : (
+            <Link className="site-nav-cta" href="/send" prefetch={false}>
+              Send Gift
+            </Link>
+          )}
+          <button
+            type="button"
+            className="site-menu-button"
+            ref={button}
+            aria-expanded={open}
+            aria-controls={sheetId}
+            onClick={() => setOpen((current) => !current)}
+          >
+            <span className="site-menu-label">{open ? "Close" : "Menu"}</span>
+            <svg
+              className={`site-menu-chevron${open ? " site-menu-chevron-open" : ""}`}
+              width="14"
+              height="14"
+              viewBox="0 0 14 14"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M3 5.25L7 9.25L11 5.25"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
+
+        <div className="site-sheet" id={sheetId} ref={sheet} hidden={!open}>
+          <div className="site-sheet-inner">
+            <Link className="site-sheet-link" href="/" prefetch={false} onClick={close}>
+              <span>Home</span>
+              <span className="site-sheet-hint">Overview</span>
+            </Link>
+            <Link className="site-sheet-link" href="/send" prefetch={false} onClick={close}>
+              <span>Send a Stock Gift</span>
+              <span className="site-sheet-hint">XLM / USDC → Base &amp; Solana</span>
+            </Link>
+            <Link className="site-sheet-link" href="/shares" prefetch={false} onClick={close}>
+              <span>My Shares &amp; Certificates</span>
+              <span className="site-sheet-hint">Portfolio + NFTs</span>
+            </Link>
+            <Link className="site-sheet-link" href="/verify" prefetch={false} onClick={close}>
+              <span>Verify Certificate</span>
+              <span className="site-sheet-hint">On-chain proof</span>
+            </Link>
+            <Link className="site-sheet-link" href="/docs" prefetch={false} onClick={close}>
+              <span>Docs</span>
+              <span className="site-sheet-hint">SDK &amp; Guides</span>
+            </Link>
+          </div>
+        </div>
+      </nav>
+    </header>
   );
 }
