@@ -87,7 +87,7 @@ export function ConnectRow({ wallet }: { wallet: WalletView }) {
       >
         Connect your wallet
       </button>
-      <p className="send-hint">Freighter, passkey, or email on Stellar. You pay in USDC.</p>
+      <p className="send-hint">Connect your Freighter wallet on Stellar Testnet to sign.</p>
     </div>
   );
 }

@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   metadataBase: new URL(siteOrigin()),
   title: { default: "viapp: give someone their first stock", template: "%s · viapp" },
-  description: "Send a real share of Nvidia, Apple or the S&P 500 as a link. Your friend opens it, signs in with Google, and owns it.",
+  description: "Gift real-world assets this season with a verifiable Share Certificate on Stellar. Claimable in 30 seconds with zero fees to claim.",
   openGraph: { type: "website", siteName: "viapp" },
   twitter: { card: "summary_large_image" },
 };

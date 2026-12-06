@@ -433,6 +433,85 @@ async function handle(request: NextRequest): Promise<Response> {
       return jsonResponse(res.status, res.body);
     }
 
+    if (path === "/api/portfolio" && request.method === "GET") {
+      const address = new URL(request.url).searchParams.get("address")?.trim() ?? "";
+      if (!address) {
+        return jsonResponse(400, { ok: false, error: "missing_address" });
+      }
+      const isStellar = StrKey.isValidEd25519PublicKey(address);
+      const balances: Array<{ asset: string; balance: string; issuer: string | null }> = [];
+      const gifts: Array<{
+        giftId: string;
+        role: "sender" | "recipient";
+        symbol: string;
+        name: string;
+        shares: string;
+        state: string;
+        expiry: string;
+      }> = [];
+
+      if (isStellar) {
+        const horizonBase = passphrase.startsWith("Public")
+          ? "https://horizon.stellar.org"
+          : "https://horizon-testnet.stellar.org";
+        try {
+          const hRes = await fetch(`${horizonBase}/accounts/${address}`, {
+            headers: { Accept: "application/json" },
+            signal: AbortSignal.timeout(5_000),
+          });
+          if (hRes.ok) {
+            const acct = (await hRes.json()) as {
+              balances?: Array<{ asset_type?: string; asset_code?: string; asset_issuer?: string; balance?: string }>;
+            };
+            for (const b of acct.balances ?? []) {
+              if (!b.balance) continue;
+              if (b.asset_type === "native") {
+                balances.push({ asset: "XLM", balance: b.balance, issuer: null });
+              } else if (b.asset_code) {
+                balances.push({ asset: b.asset_code, balance: b.balance, issuer: b.asset_issuer ?? null });
+              }
+            }
+          }
+        } catch {
+          // Account may be unfunded on testnet — return empty balances honestly
+        }
+
+        try {
+          const stats = await readStellarVaultStats();
+          const total = Math.min(Number(stats.made ?? 0), 50);
+          for (let id = total; id >= 1; id -= 1) {
+            const g = await readStellarGift(BigInt(id));
+            if (!g) continue;
+            const gAny = g as Record<string, unknown>;
+            const sender = String(gAny.sender ?? "");
+            const recipient = String(gAny.recipient ?? "");
+            if (sender === address || recipient === address) {
+              gifts.push({
+                giftId: String(gAny.giftId ?? id),
+                role: recipient === address ? "recipient" : "sender",
+                symbol: String(gAny.symbol ?? "STOCK"),
+                name: String(gAny.name ?? gAny.symbol ?? "Tokenized Stock"),
+                shares: String(gAny.shares ?? "0"),
+                state: String(gAny.state ?? "Open"),
+                expiry: String(gAny.expiry ?? "0"),
+              });
+            }
+          }
+        } catch {
+          // Non-fatal: return whatever was indexed
+        }
+      }
+
+      return jsonResponse(200, {
+        ok: true,
+        address,
+        network: passphrase.startsWith("Public") ? "mainnet" : "testnet",
+        vaultContractId: process.env.STELLAR_VAULT_CONTRACT_ID ?? DEFAULT_STELLAR_VAULT_CONTRACT_ID,
+        balances,
+        gifts,
+      });
+    }
+
     if (path === "/api/stats" && request.method === "GET") {
       try {
         const stats = await readStellarVaultStats();

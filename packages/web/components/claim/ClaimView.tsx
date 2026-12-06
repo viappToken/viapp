@@ -243,7 +243,7 @@ function SignIn({ signIn }: { signIn: SignInView }) {
               Sign in to open it
             </button>
           )}
-          <p className="claim-fine">Use Google or email. viapp makes a wallet for you: no seed phrase, no fees.</p>
+          <p className="claim-fine">Connect Freighter or create a browser Stellar wallet to claim with zero network fees.</p>
           {signIn.storageBlocked ? (
             <p className="claim-fine">This browser blocks storage, so use email to sign in, or the link will need opening again.</p>
           ) : null}
@@ -311,7 +311,6 @@ function OpeningPanel() {
 
 function OpenedPanel({ view }: { view: Extract<View, { screen: "opened" }> }) {
   const { gift, note, txHash, address } = view;
-  const [cashOutNote, setCashOutNote] = useState<string | null>(null);
   const cleanTxHash = txHash.startsWith("0x") ? txHash.slice(2) : txHash;
   return (
     <>
@@ -327,43 +326,19 @@ function OpenedPanel({ view }: { view: Extract<View, { screen: "opened" }> }) {
       ) : null}
       <p className="claim-links">
         <a className="claim-link" href={`https://stellar.expert/explorer/testnet/tx/${cleanTxHash}`} target="_blank" rel="noopener noreferrer">
-          See it on StellarExpert
+          See transaction on StellarExpert
         </a>
-        <Link className="claim-link" href="/" prefetch={false}>
-          What is viapp?
+        <Link className="claim-link" href={`/verify?giftId=${gift.giftId.toString()}`} prefetch={false}>
+          Independently Verify Certificate
         </Link>
       </p>
 
-      {/* Direct Liquidation & MoneyGram Cash-Out Mitigations */}
-      <div style={{ display: "flex", gap: "10px", marginTop: "16px", marginBottom: "16px", flexWrap: "wrap" }}>
-        <button
-          type="button"
-          className="claim-primary"
-          style={{ flex: 1, minWidth: "180px", fontSize: "13px", padding: "10px 12px", background: "var(--gold)", color: "#1A0F11", border: "none", borderRadius: "6px", cursor: "pointer", fontWeight: 700 }}
-          onClick={() => setCashOutNote(`SEP-0038 RFQ Quote ready: ${formatShares(gift.shares)} ${gift.symbol} SAC can be swapped directly for native Stellar USDC on SDEX.`)}
-        >
-          ⚡ Liquidate to USDC on SDEX
-        </button>
-        <button
-          type="button"
-          className="claim-secondary"
-          style={{ flex: 1, minWidth: "180px", fontSize: "13px", padding: "10px 12px", borderRadius: "6px", cursor: "pointer", textAlign: "center" }}
-          onClick={() => setCashOutNote("SEP-0024 MoneyGram Access: Cash-out available across 180+ countries once liquidated to Stellar USDC.")}
-        >
-          💵 Cash Out at MoneyGram
-        </button>
-      </div>
-      {cashOutNote !== null ? (
-        <p className="claim-fine" style={{ marginBottom: "12px", color: "var(--ink)" }}>
-          {cashOutNote}
-        </p>
-      ) : null}
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
         <Link className="claim-primary" href="/shares" prefetch={false} style={{ textAlign: "center" }}>
           View My Shares &amp; Certificates
         </Link>
         <Link className="claim-secondary" href="/send" prefetch={false}>
-          Send someone their first stock
+          Send a Stock Gift
         </Link>
       </div>
     </>

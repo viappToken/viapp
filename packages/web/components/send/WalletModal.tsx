@@ -33,7 +33,7 @@ export function WalletModal({ isOpen, onClose, onConnected }: WalletModalProps) 
     try {
       const conn = await isConnected();
       if (!conn.isConnected) {
-        setError("Freighter wallet extension not detected. Install it from freighter.app and switch to Stellar Testnet.");
+        setError("Freighter extension not found. Install from freighter.app and select Stellar Testnet.");
         return;
       }
       const access = await requestAccess();
@@ -56,22 +56,24 @@ export function WalletModal({ isOpen, onClose, onConnected }: WalletModalProps) 
   };
 
   return (
-    <div className="send-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true">
+    <div className="send-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="Connect Wallet">
       <div className="send-modal-card" onClick={(e) => e.stopPropagation()}>
-        <button type="button" className="send-modal-close" onClick={onClose} aria-label="Close modal">
-          ✕
-        </button>
+        <div className="send-modal-header">
+          <h3 className="send-modal-title">Connect Wallet</h3>
+          <button type="button" className="send-modal-close" onClick={onClose} aria-label="Close modal">
+            ✕
+          </button>
+        </div>
 
-        <h3 className="send-modal-title">Connect Stellar Wallet</h3>
         <p className="send-modal-subtitle">
-          Sign Soroban GiftVault transactions directly from your non-custodial Stellar wallet.
+          Sign Soroban transactions directly from your non-custodial Stellar wallet.
         </p>
 
-        {error && (
-          <p className="send-pending-text" style={{ color: "#ef4444", marginBottom: "16px" }}>
+        {error ? (
+          <p className="send-modal-error" role="alert">
             {error}
           </p>
-        )}
+        ) : null}
 
         <div className="send-modal-list">
           <button
@@ -81,10 +83,14 @@ export function WalletModal({ isOpen, onClose, onConnected }: WalletModalProps) 
             disabled={isConnecting}
           >
             <div className="send-modal-option-left">
-              <span className="send-modal-icon">🚀</span>
+              <span className="send-modal-icon" aria-hidden="true">
+                V
+              </span>
               <div className="send-modal-text">
-                <span className="send-modal-name">Freighter Wallet</span>
-                <span className="send-modal-desc">Native Stellar &amp; Soroban browser extension</span>
+                <span className="send-modal-name">
+                  {isConnecting ? "Connecting..." : "Freighter Wallet"}
+                </span>
+                <span className="send-modal-desc">Stellar &amp; Soroban extension</span>
               </div>
             </div>
             <span className="send-modal-badge send-modal-badge-stellar">Stellar</span>
