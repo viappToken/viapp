@@ -72,7 +72,7 @@ function StockChips() {
 }
 
 function ShareMath() {
-  const figure = useShareFigure();
+  const figure = useShareFigure(1);
   if (figure.state === "hidden") {
     return <p className="how-math-note">The live price could not be read just now.</p>;
   }

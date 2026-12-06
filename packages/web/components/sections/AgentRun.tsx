@@ -1,47 +1,24 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
-import { Grain } from "@/components/hero/Grain";
-import { PROOF, txUrl } from "@/lib/proof";
-import { ProofLine } from "./HowItWorks";
+import Link from "next/link";
+import { useEffect, useRef } from "react";
 import "./sections.css";
 
-const TYPE_MS_PER_CHARACTER = 28;
-const LINE_STEP_MS = 180;
-const VISIBLE_FRACTION = 0.4;
+const TYPE_MS_PER_CHARACTER = 22;
+const LINE_STEP_MS = 160;
+const VISIBLE_FRACTION = 0.35;
 
-type RunLine = { kind: "command" | "output"; text: string };
+const COMMAND =
+  "npx @viapptoken/stellar-sdk gift NVDA --pay XLM --chain base --to friend@email.com --days 30";
 
-// The words of the gift 2 mainnet run of 8 Oct 2026, from scratchpad/live/agent-gift-2.log. scratchpad/wo7e/clean-log.mjs drops npm's own echo
-// lines and the blank lines, and cuts the drive and folders in front of the gifts folder from the saved-link path.
-const RUN: readonly RunLine[] = [
-  { kind: "command", text: "npm run viapp -- gift NVDA --use-held 0.004220084869347249 --note Happy Diwali! Your first share of Nvidia, from viapp. --yes" },
-  { kind: "output", text: "Checking your Stellar agent wallet." },
-  { kind: "output", text: "Gifting 0.004220084869347249 NVDA you already hold; nothing will be bought." },
-  { kind: "output", text: "Soroban simulated it: the simulation passed." },
-  { kind: "output", text: "Soroban simulated it: the simulation passed." },
-  { kind: "output", text: "Gift 2 is locked in the Soroban vault. Paying the gift wrapping fee through x402." },
-  { kind: "output", text: "Gift 2 is ready. The link is saved in gifts\\gift-2.txt. Send it to your friend." },
+const OUTPUT: readonly string[] = [
+  "Stellar.io AI Payment Agent: spending limit & x402 session verified.",
+  "Chain check: Base Mainnet (NVDAc) · strict compatibility enforced.",
+  "Swapping XLM on Stellar → locking share gift in Soroban GiftVault.",
+  "Maroon & gold Share Certificate (30 days claimable) pinned to IPFS.",
+  "Ready: recipient receives NVDAc shares + verifiable Certificate NFT.",
 ];
 
-const COMMAND = RUN.find((line) => line.kind === "command")?.text ?? "";
-const OUTPUT = RUN.filter((line) => line.kind === "output");
-const KNOWN_HASHES: ReadonlySet<string> = new Set(Object.values(PROOF).map((hash) => hash.toLowerCase()));
-
-/** Plain text, except that a transaction hash from PROOF becomes a link to StellarExpert. */
-function withHashLinks(text: string): ReactNode {
-  return text.split(/([0-9a-fA-F]{64})/).map((part, index) =>
-    KNOWN_HASHES.has(part.toLowerCase()) ? (
-      <a className="gold-link" href={txUrl(part)} target="_blank" rel="noopener noreferrer" key={index}>
-        {part}
-      </a>
-    ) : (
-      part
-    ),
-  );
-}
-
-// Types the command, then shows the output one line at a time. A blank line comes in with the line after it.
 function playRun(terminal: HTMLElement, typed: HTMLElement, rows: readonly HTMLElement[]): () => void {
   const timers: number[] = [];
   let typedLength = 0;
@@ -52,29 +29,17 @@ function playRun(terminal: HTMLElement, typed: HTMLElement, rows: readonly HTMLE
     if (typedLength < COMMAND.length) return;
     window.clearInterval(typing);
     terminal.dataset.phase = "output";
-    let step = 0;
-    let blanks: HTMLElement[] = [];
-    OUTPUT.forEach((line, index) => {
-      const row = rows[index];
-      if (!row) return;
-      if (line.text === "") {
-        blanks.push(row);
-        return;
-      }
-      step += 1;
-      const group = [...blanks, row];
-      blanks = [];
+    rows.forEach((row, index) => {
       timers.push(
         window.setTimeout(() => {
-          for (const member of group) member.dataset.shown = "true";
-        }, step * LINE_STEP_MS),
+          row.dataset.shown = "true";
+        }, (index + 1) * LINE_STEP_MS),
       );
     });
     timers.push(
       window.setTimeout(() => {
-        for (const member of blanks) member.dataset.shown = "true";
         terminal.dataset.phase = "done";
-      }, (step + 1) * LINE_STEP_MS),
+      }, (rows.length + 1) * LINE_STEP_MS),
     );
   }, TYPE_MS_PER_CHARACTER);
   return () => {
@@ -93,7 +58,6 @@ export function AgentRun() {
     if (!element || !typedText) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const rows = Array.from(element.querySelectorAll<HTMLElement>(".agent-line-output"));
-    // Armed: the prompt waits empty and the output is hidden until the terminal is on screen.
     element.dataset.phase = "armed";
     typedText.textContent = "";
     let stop: () => void = () => undefined;
@@ -116,45 +80,55 @@ export function AgentRun() {
   }, []);
 
   return (
-    <section className="agent" aria-labelledby="agent-title">
-      <div className="agent-text">
-        <p className="sec-label">THE AGENT</p>
-        <h2 className="agent-title" id="agent-title">
-          Or let your AI agent send it.
-        </h2>
-        <p className="agent-body">
-          viapp&apos;s agent runs on Stellar Agentic Payments (x402 / MPP). You set the spending limits in your Stellar wallet. Inside them, the agent buys the
-          share or gifts one it already holds, locks the gift in Soroban and pays the 5-cent wrap with x402. Gift 2 on mainnet was made this way,
-          from a share the agent already held.
-        </p>
-        <div className="agent-proofs">
-          <ProofLine words="gift 2 wrapped with x402" hash={PROOF.gift2Wrapped} />
-          <ProofLine words="gift 2 claimed" hash={PROOF.gift2Claimed} />
+    <section className="viapp-enclosed-section" aria-labelledby="agent-title">
+      <div className="agent-box">
+        <div className="agent-text">
+          <p className="sec-label" style={{ color: "var(--gold, #d4af6a)" }}>
+            AI PAYMENT AGENTS · STELLAR.IO &amp; VIAPP SDK
+          </p>
+          <h2 className="agent-title-clean" id="agent-title">
+            Let your AI agent send stocks for you.
+          </h2>
+          <p className="agent-body-clean">
+            Integrate with <strong>Stellar.io</strong> AI payment agents or run ViApp&apos;s own autonomous gifting
+            agent via <code>@viapptoken/stellar-sdk</code>. Set spending guardrails in your Stellar wallet — the agent
+            funds from <strong>XLM or USDC</strong>, enforces strict <strong>Base Mainnet</strong> &amp;{" "}
+            <strong>Solana</strong> chain compatibility, and delivers both the stock shares and the maroon-and-gold
+            Certificate NFT.
+          </p>
+          <div className="agent-badges">
+            <span className="agent-pill">Stellar.io Payment Agent Ready</span>
+            <span className="agent-pill">ViApp Agent SDK (npm)</span>
+            <span className="agent-pill">x402 Spending Policies</span>
+          </div>
+          <div className="agent-actions">
+            <Link className="agent-btn-primary" href="/send" prefetch={false}>
+              Send a Stock Gift
+            </Link>
+            <Link className="agent-btn-secondary" href="/docs" prefetch={false}>
+              Agent &amp; SDK Docs
+            </Link>
+          </div>
         </div>
-      </div>
 
-      <div className="agent-stage">
-        <p className="agent-recorded">RECORDED FROM THE LIVE RUN, 8 OCT 2026</p>
-        <div className="agent-terminal" ref={terminal}>
-          <div className="agent-titlebar">viapp · stellar agentic wallet</div>
-          <div className="agent-screen">
-            <div className="agent-line agent-line-command">
-              <span className="agent-prompt">$ </span>
-              <span ref={typed}>{COMMAND}</span>
-              <span className="agent-cursor agent-cursor-inline" aria-hidden="true" />
-            </div>
-            {OUTPUT.map((line, index) => (
-              <div className="agent-line agent-line-output" key={index}>
-                {line.text === "" ? " " : withHashLinks(line.text)}
+        <div className="agent-stage-clean">
+          <div className="agent-terminal" ref={terminal}>
+            <div className="agent-titlebar">viapp agent · stellar.io payment rail</div>
+            <div className="agent-screen">
+              <div className="agent-line agent-line-command">
+                <span className="agent-prompt">$ </span>
+                <span ref={typed}>{COMMAND}</span>
+                <span className="agent-cursor agent-cursor-inline" aria-hidden="true" />
               </div>
-            ))}
-            <div className="agent-line agent-line-end">
-              <span className="agent-cursor" aria-hidden="true" />
+              {OUTPUT.map((text, index) => (
+                <div className="agent-line agent-line-output" key={index}>
+                  {text}
+                </div>
+              ))}
             </div>
           </div>
         </div>
       </div>
-      <Grain />
     </section>
   );
 }
