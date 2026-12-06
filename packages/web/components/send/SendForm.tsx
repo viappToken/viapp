@@ -61,7 +61,7 @@ export function ConnectRow({ wallet }: { wallet: WalletView }) {
           {balances === null ? null : (
             <>
               <span className="send-wallet-dot">{" · "}</span>
-              <span>{truncateUnits(balances.usdt, balances.usdtDecimals, 2)} USDC</span>
+              <span>{truncateUnits(balances.usdc, 7, 2)} USDC</span>
               <span className="send-wallet-dot">{" · "}</span>
               <span>{truncateUnits(balances.xlm, 7, 2)} XLM</span>
             </>

@@ -1,13 +1,14 @@
 import { useSyncExternalStore } from "react";
 
 export type VenueOption = {
-  venue: "solana_xstocks" | "bnb_bstocks" | "stellar_sac";
+  venue: "base_mainnet" | "solana_xstocks" | "stellar_coming_soon";
   label: string;
   ticker: string;
   chainName: string;
   mintOrContract: string;
   priceUsd: string;
   isLive: boolean;
+  status: "active" | "coming_soon";
 };
 
 export type Stock = {

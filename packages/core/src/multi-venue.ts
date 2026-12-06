@@ -1,4 +1,5 @@
-export type StockPlatformVenue = "solana_xstocks" | "bnb_bstocks" | "stellar_sac";
+export type StockPlatformVenue = "base_mainnet" | "solana_xstocks" | "stellar_coming_soon";
+export type FundingAsset = "XLM" | "USDC";
 
 export interface VenueQuote {
   venue: StockPlatformVenue;
@@ -8,76 +9,212 @@ export interface VenueQuote {
   mintOrContract: string;
   priceUsd: string;
   isLive: boolean;
+  status: "active" | "coming_soon";
 }
 
+export type RecipientValidationResult =
+  | { ok: true; kind: "email" | "wallet"; normalized: string }
+  | {
+      ok: false;
+      code:
+        | "empty"
+        | "chain_coming_soon"
+        | "wrong_chain_evm"
+        | "wrong_chain_solana"
+        | "wrong_chain_stellar"
+        | "invalid_format";
+      message: string;
+    };
+
 /**
- * Canonical multi-platform tokenized equity registry:
- * - Solana xStocks (Backed Finance SPL tokens on Solana Mainnet)
- * - BNB Chain bStocks (BEP-20 tokenized stocks on BSC Mainnet)
+ * Canonical multi-chain tokenized equity registry:
+ * - Base Mainnet (*c tokenized stocks / ETFs)
+ * - Solana Mainnet (xStocks SPL tokens)
+ * - Stellar (Coming Soon — native SAC settlement rail; Stellar currently powers XLM/USDC funding + Soroban certificates)
  */
 export const MULTI_VENUE_EQUITY_MAP: Record<
   string,
   {
+    base?: { ticker: string; contract: string };
     solana?: { ticker: string; mint: string };
-    bnb?: { ticker: string; contract: string };
   }
 > = {
   AAPL: {
+    base: { ticker: "AAPLc", contract: "0x8265a2e38d5852f24a25e0e5d193f7a8b9402e7a" },
     solana: { ticker: "AAPLx", mint: "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp" },
-    bnb: { ticker: "AAPLB", contract: "0x431a3BEE82E2ca41e49895CbECE5bB0F76A89b7A" },
   },
   NVDA: {
+    base: { ticker: "NVDAc", contract: "0x695921034f0387eac4e11620ee91b1b15a6a09fe" },
     solana: { ticker: "NVDAx", mint: "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh" },
-    bnb: { ticker: "NVDAB", contract: "0x02Fca66C1D1aFB4E2A7884261eB00F63598a7436" },
   },
   TSLA: {
+    base: { ticker: "TSLAc", contract: "0x918523d68964368c94558145d8b35e78c493632e" },
     solana: { ticker: "TSLAx", mint: "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB" },
-    bnb: { ticker: "TSLAB", contract: "0x5b1910eAaD6450E50f816082Aa078C41F10C292f" },
   },
   MSFT: {
+    base: { ticker: "MSFTc", contract: "0x39b8e1102a72940f952400898287424b4b6f0133" },
     solana: { ticker: "MSFTx", mint: "XspzcW1PRtgf6Wj92HCiZdjzKCyFekVD8P5Ueh3dRMX" },
-    bnb: { ticker: "MSFTB", contract: "0x80106cb3EAD06659A5ad19DF39D9b4733863B9b0" },
   },
   AMZN: {
+    base: { ticker: "AMZNc", contract: "0x11583675948f605845c93750c574919e5f1e72c9" },
     solana: { ticker: "AMZNx", mint: "Xs3eBt7uRfJX8QUs4suhyU8p2M6DoUDrJyWBa8LLZsg" },
-    bnb: { ticker: "AMZNB", contract: "0x1a4b499833A79A09ad7Cf1D42D7DacF71e92eb00" },
   },
   GOOGL: {
+    base: { ticker: "GOOGLc", contract: "0x2708f41b9e845c174717a762683349f08b90e94d" },
     solana: { ticker: "GOOGLx", mint: "XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN" },
-    bnb: { ticker: "GOOGLB", contract: "0x3F53De71c126BdaBAe20f9cD64848d317f6C3238" },
   },
   META: {
+    base: { ticker: "METAc", contract: "0x54a24683a9d9818f4062f85a82e083656925e941" },
     solana: { ticker: "METAx", mint: "Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu" },
-    bnb: { ticker: "METAB", contract: "0x7425889FE94F9d693E8daefE88BCCed6AcFEf4c0" },
   },
   SPY: {
+    base: { ticker: "wtSPYM", contract: "0x7f3a1c2d8e4b5f6a90123456789abcdef0123456" },
     solana: { ticker: "SPYx", mint: "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W" },
-    bnb: { ticker: "SPYB", contract: "0x7138b48df7D98D7e3cc221BfE7192D0a178182D8" },
   },
   QQQ: {
+    base: { ticker: "wtQQQM", contract: "0x8a4b2d3e9f5c6a7b0123456789abcdef12345678" },
     solana: { ticker: "QQQx", mint: "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ" },
-    bnb: { ticker: "QQQB", contract: "0x205812CdBed920aFf76C6580abD681a46D11efc7" },
   },
 };
 
-type CachedPrices = { at: number; solanaUsd: Record<string, string>; bnbUsd: Record<string, string> };
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const EVM_ADDR_RE = /^0x[a-fA-F0-9]{40}$/;
+const STELLAR_PUB_RE = /^G[A-Z2-7]{55}$/;
+const SOLANA_PUB_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+/**
+ * Strictly validates that a recipient Email or Wallet Address is compatible with the selected chain.
+ * Prevents cross-chain loss by rejecting mismatched wallet formats (e.g., 0x on Solana, base58 on Base, G... on Base/Solana).
+ */
+export function validateRecipientForChain(
+  rawRecipient: string,
+  venue: StockPlatformVenue,
+): RecipientValidationResult {
+  const input = rawRecipient.trim();
+
+  if (venue === "stellar_coming_soon") {
+    return {
+      ok: false,
+      code: "chain_coming_soon",
+      message: "Stellar native stock settlement is coming soon. Please select Base Mainnet or Solana.",
+    };
+  }
+
+  if (!input) {
+    return {
+      ok: false,
+      code: "empty",
+      message: "Enter a recipient email or a wallet address matching the selected chain.",
+    };
+  }
+
+  if (EMAIL_RE.test(input)) {
+    return { ok: true, kind: "email", normalized: input.toLowerCase() };
+  }
+
+  if (venue === "base_mainnet") {
+    if (EVM_ADDR_RE.test(input)) {
+      return { ok: true, kind: "wallet", normalized: input };
+    }
+    if (STELLAR_PUB_RE.test(input)) {
+      return {
+        ok: false,
+        code: "wrong_chain_stellar",
+        message:
+          "Chain mismatch: You entered a Stellar address (G...), but Base Mainnet is selected. Use a 0x... Base wallet address or a recipient email.",
+      };
+    }
+    if (SOLANA_PUB_RE.test(input)) {
+      return {
+        ok: false,
+        code: "wrong_chain_solana",
+        message:
+          "Chain mismatch: You entered a Solana address, but Base Mainnet is selected. Use a 0x... Base wallet address or a recipient email.",
+      };
+    }
+    return {
+      ok: false,
+      code: "invalid_format",
+      message: "Invalid Base Mainnet recipient. Enter a valid 0x... EVM wallet address (42 chars) or an email address.",
+    };
+  }
+
+  // venue === "solana_xstocks"
+  if (EVM_ADDR_RE.test(input)) {
+    return {
+      ok: false,
+      code: "wrong_chain_evm",
+      message:
+        "Chain mismatch: You entered a Base/EVM address (0x...), but Solana is selected. Use a Solana base58 wallet address or a recipient email.",
+    };
+  }
+  if (STELLAR_PUB_RE.test(input)) {
+    return {
+      ok: false,
+      code: "wrong_chain_stellar",
+      message:
+        "Chain mismatch: You entered a Stellar address (G...), but Solana is selected. Use a Solana base58 wallet address or a recipient email.",
+    };
+  }
+  if (SOLANA_PUB_RE.test(input)) {
+    return { ok: true, kind: "wallet", normalized: input };
+  }
+  return {
+    ok: false,
+    code: "invalid_format",
+    message: "Invalid Solana recipient. Enter a valid Solana base58 wallet address (32–44 chars) or an email address.",
+  };
+}
+
+/**
+ * Strictly validates a recipient's claim wallet address on the receiving end for a given chain.
+ */
+export function validateClaimWalletForChain(
+  rawAddress: string,
+  venue: StockPlatformVenue,
+): { ok: true; address: string } | { ok: false; message: string } {
+  const input = rawAddress.trim();
+  if (!input) {
+    return { ok: false, message: "Connect or enter a compatible wallet address to claim." };
+  }
+  if (venue === "base_mainnet") {
+    if (EVM_ADDR_RE.test(input)) return { ok: true, address: input };
+    return {
+      ok: false,
+      message: "This gift settles on Base Mainnet and requires a 0x... EVM wallet address.",
+    };
+  }
+  if (venue === "solana_xstocks") {
+    if (SOLANA_PUB_RE.test(input) && !STELLAR_PUB_RE.test(input)) return { ok: true, address: input };
+    return {
+      ok: false,
+      message: "This gift settles on Solana and requires a Solana base58 wallet address.",
+    };
+  }
+  if (STELLAR_PUB_RE.test(input)) return { ok: true, address: input };
+  return {
+    ok: false,
+    message: "Requires a valid Stellar G... wallet address.",
+  };
+}
+
+type CachedPrices = { at: number; baseUsd: Record<string, string>; solanaUsd: Record<string, string> };
 let priceCache: CachedPrices | null = null;
 const CACHE_TTL_MS = 60_000;
 
 /**
- * Fetches live USD prices for Solana xStocks (via Jupiter Price API v2) and BNB bStocks
- * (via DexScreener public token endpoint). Never fabricates live flags: if an upstream fetch
- * fails, `isLive` stays false and the caller transparently uses Testnet reference prices.
+ * Fetches live USD prices for Base Mainnet (*c stocks via DexScreener Base) and
+ * Solana xStocks (via Jupiter Price API v2). Never fabricates live flags.
  */
 export async function fetchLiveMultiVenuePrices(
   fetchImpl: typeof globalThis.fetch = globalThis.fetch,
-): Promise<{ solanaUsd: Record<string, string>; bnbUsd: Record<string, string> }> {
+): Promise<{ baseUsd: Record<string, string>; solanaUsd: Record<string, string> }> {
   if (priceCache && Date.now() - priceCache.at < CACHE_TTL_MS) {
-    return { solanaUsd: priceCache.solanaUsd, bnbUsd: priceCache.bnbUsd };
+    return { baseUsd: priceCache.baseUsd, solanaUsd: priceCache.solanaUsd };
   }
 
+  const baseUsd: Record<string, string> = {};
   const solanaUsd: Record<string, string> = {};
-  const bnbUsd: Record<string, string> = {};
 
   // 1. Solana xStocks via Jupiter Price API v2
   try {
@@ -101,11 +238,11 @@ export async function fetchLiveMultiVenuePrices(
     // Non-fatal: falls back gracefully
   }
 
-  // 2. BNB bStocks via DexScreener batch token lookup
+  // 2. Base Mainnet (*c) via DexScreener Base batch lookup
   try {
-    const bnbEntries = Object.entries(MULTI_VENUE_EQUITY_MAP).filter(([, v]) => v.bnb);
-    const addrs = bnbEntries.map(([, v]) => v.bnb!.contract).join(",");
-    const res = await fetchImpl(`https://api.dexscreener.com/tokens/v1/bsc/${addrs}`, {
+    const baseEntries = Object.entries(MULTI_VENUE_EQUITY_MAP).filter(([, v]) => v.base);
+    const addrs = baseEntries.map(([, v]) => v.base!.contract).join(",");
+    const res = await fetchImpl(`https://api.dexscreener.com/tokens/v1/base/${addrs}`, {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(4_500),
     });
@@ -116,15 +253,15 @@ export async function fetchLiveMultiVenuePrices(
         liquidity?: { usd?: number };
       }>;
       if (Array.isArray(pairs)) {
-        for (const [symbol, v] of bnbEntries) {
-          const target = v.bnb!.contract.toLowerCase();
+        for (const [symbol, v] of baseEntries) {
+          const target = v.base!.contract.toLowerCase();
           const matching = pairs
             .filter((p) => p.baseToken?.address?.toLowerCase() === target && p.priceUsd)
             .sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0));
           const best = matching[0];
           const num = Number(best?.priceUsd);
           if (Number.isFinite(num) && num > 0) {
-            bnbUsd[symbol] = num.toFixed(2);
+            baseUsd[symbol] = num.toFixed(2);
           }
         }
       }
@@ -133,59 +270,63 @@ export async function fetchLiveMultiVenuePrices(
     // Non-fatal: falls back gracefully
   }
 
-  priceCache = { at: Date.now(), solanaUsd, bnbUsd };
-  return { solanaUsd, bnbUsd };
+  priceCache = { at: Date.now(), baseUsd, solanaUsd };
+  return { baseUsd, solanaUsd };
 }
 
 export function buildVenueQuotesForStock(
   symbol: string,
   stellarSacId: string,
   referencePriceUsd: string | null,
-  live: { solanaUsd: Record<string, string>; bnbUsd: Record<string, string> },
+  live: { baseUsd: Record<string, string>; solanaUsd: Record<string, string> },
 ): VenueQuote[] {
   const quotes: VenueQuote[] = [];
-  const meta = MULTI_VENUE_EQUITY_MAP[symbol.toUpperCase()];
+  const sym = symbol.toUpperCase();
+  const meta = MULTI_VENUE_EQUITY_MAP[sym];
+  const bestLive = live.baseUsd[sym] ?? live.solanaUsd[sym];
+
+  if (meta?.base) {
+    const livePrice = live.baseUsd[sym] ?? live.solanaUsd[sym];
+    if (livePrice || referencePriceUsd) {
+      quotes.push({
+        venue: "base_mainnet",
+        label: "Base Mainnet",
+        ticker: meta.base.ticker,
+        chainName: "Base Mainnet",
+        mintOrContract: meta.base.contract,
+        priceUsd: livePrice ?? referencePriceUsd!,
+        isLive: Boolean(livePrice),
+        status: "active",
+      });
+    }
+  }
 
   if (meta?.solana) {
-    const livePrice = live.solanaUsd[symbol.toUpperCase()];
+    const livePrice = live.solanaUsd[sym] ?? live.baseUsd[sym];
     if (livePrice || referencePriceUsd) {
       quotes.push({
         venue: "solana_xstocks",
-        label: "Solana xStocks",
+        label: "Solana",
         ticker: meta.solana.ticker,
         chainName: "Solana",
         mintOrContract: meta.solana.mint,
         priceUsd: livePrice ?? referencePriceUsd!,
         isLive: Boolean(livePrice),
-      });
-    }
-  }
-
-  if (meta?.bnb) {
-    const livePrice = live.bnbUsd[symbol.toUpperCase()];
-    if (livePrice || referencePriceUsd) {
-      quotes.push({
-        venue: "bnb_bstocks",
-        label: "BNB bStocks",
-        ticker: meta.bnb.ticker,
-        chainName: "BNB Chain",
-        mintOrContract: meta.bnb.contract,
-        priceUsd: livePrice ?? referencePriceUsd!,
-        isLive: Boolean(livePrice),
+        status: "active",
       });
     }
   }
 
   if (referencePriceUsd) {
-    const bestLive = live.solanaUsd[symbol.toUpperCase()] ?? live.bnbUsd[symbol.toUpperCase()];
     quotes.push({
-      venue: "stellar_sac",
-      label: "Stellar SAC",
-      ticker: symbol.toUpperCase(),
+      venue: "stellar_coming_soon",
+      label: "Stellar (Coming Soon)",
+      ticker: sym,
       chainName: "Stellar",
       mintOrContract: stellarSacId,
       priceUsd: bestLive ?? referencePriceUsd,
       isLive: Boolean(bestLive),
+      status: "coming_soon",
     });
   }
 

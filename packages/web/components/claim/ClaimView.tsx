@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { GiftView } from "@viapp/core/src/client/claim.js";
 import { Grain } from "@/components/hero/Grain";
-import { VMark } from "@/components/hero/VMark";
+import { SiteNav } from "@/components/nav/SiteNav";
 import { displayName, formatShares } from "@/lib/stocks";
 import { ClaimStage, type SceneState } from "./ClaimStage";
 
@@ -89,6 +89,13 @@ export function ClaimView({ view }: { view: View }) {
   const worth = "worth" in view ? view.worth : null;
   const txHashShort = view.screen === "opened" ? shortAddress(view.txHash.replace(/^0x/, "")) : undefined;
   const isOpened = view.screen === "opened";
+  const daysLeft = useMemo(() => {
+    if (!gift) return 30;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const diff = Number(gift.expiry) - nowSec;
+    return Math.max(0, Math.ceil(diff / 86400));
+  }, [gift]);
+
   const certificate = useMemo(
     () =>
       gift === null
@@ -98,22 +105,22 @@ export function ClaimView({ view }: { view: View }) {
             holding: `SHARES OF ${displayName(gift.name).toUpperCase()}`,
             worth,
             serial: gift.giftId.toString(),
-            venueLabel: "STELLAR SOROBAN",
+            venueLabel: "BASE / SOLANA · STELLAR VAULT",
+            claimableLabel: isOpened
+              ? `CLAIMED · ORIGINAL WINDOW ${daysLeft}D`
+              : `CLAIMABLE · ${daysLeft} DAYS LEFT`,
             contractShort: "CDG2MI...CBD4",
             txHashShort,
+            recipientWallet: view.screen === "opened" ? view.address : undefined,
             downloadable: isOpened,
+            saveNftEnabled: isOpened,
           },
-    [gift, worth, txHashShort, isOpened],
+    [gift, worth, txHashShort, isOpened, daysLeft, view],
   );
 
   return (
     <div className="claim-page" data-scene={scene === null ? "none" : "shown"}>
-      <header className="claim-bar">
-        <Link className="claim-brand" href="/" prefetch={false} aria-label="viapp, home">
-          <VMark width={18} />
-          <span className="claim-wordmark">viapp</span>
-        </Link>
-      </header>
+      <SiteNav page="home" />
       {scene === null ? null : <ClaimStage state={scene} certificate={certificate} />}
       <main className="claim-panel" key={view.screen} data-screen={view.screen} aria-live="polite">
         <Panel view={view} />
@@ -351,9 +358,14 @@ function OpenedPanel({ view }: { view: Extract<View, { screen: "opened" }> }) {
           {cashOutNote}
         </p>
       ) : null}
-      <Link className="claim-secondary" href="/send" prefetch={false}>
-        Send someone their first stock
-      </Link>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
+        <Link className="claim-primary" href="/shares" prefetch={false} style={{ textAlign: "center" }}>
+          View My Shares &amp; Certificates
+        </Link>
+        <Link className="claim-secondary" href="/send" prefetch={false}>
+          Send someone their first stock
+        </Link>
+      </div>
     </>
   );
 }

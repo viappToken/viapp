@@ -69,8 +69,25 @@ const CORNERS: readonly (readonly [number, number])[] = [
 ];
 
 const BAND_CLIP = "M30 30H850V538H30Z M86 86H794V482H86Z";
-const SEAL = { x: 440, y: 432, r: 34 };
-const SEAL_ARC = `M${SEAL.x - 26} ${SEAL.y} a26 26 0 1 1 52 0 a26 26 0 1 1 -52 0`;
+const SEAL = { x: 440, y: 442, r: 32 };
+const SEAL_ARC = `M${SEAL.x - 24} ${SEAL.y} a24 24 0 1 1 48 0 a24 24 0 1 1 -48 0`;
+
+export type SavedCertificateRecord = {
+  serial: string;
+  holding: string;
+  figure: string;
+  worth: string | null;
+  venueLabel: string;
+  claimableLabel: string;
+  recipientWallet: string | null;
+  svgCid: string;
+  metadataCid: string;
+  gatewayUrl: string;
+  sha256: string;
+  savedAt: number;
+};
+
+export const SAVED_CERTS_KEY = "viapp:saved-certificates";
 
 export type CertificateProps = {
   figure?: string;
@@ -79,15 +96,21 @@ export type CertificateProps = {
   /** Optional verifiable on-chain proof fields rendered in the exact website maroon-and-gold style */
   serial?: string;
   venueLabel?: string;
+  fundingLabel?: string;
+  claimableDays?: number;
+  claimableLabel?: string;
   contractShort?: string;
   txHashShort?: string;
+  recipientWallet?: string;
   downloadable?: boolean;
+  saveNftEnabled?: boolean;
+  onNftSaved?: (record: SavedCertificateRecord) => void;
 };
 
 /**
  * The share certificate drawn as one SVG — preserving ViApp's exact maroon paper, #cert-glow
  * radial gradient, #cert-seal-gold gradient, guilloché border, rosettes, and gold foil seal,
- * optionally enhanced with verifiable on-chain Soroban serial, venue badge, and 1-click SVG export.
+ * enhanced with Days Claimable, multi-chain venue stamp, 1-click SVG export, and Pinata IPFS NFT save.
  */
 export function Certificate({
   figure: given,
@@ -95,13 +118,22 @@ export function Certificate({
   worth,
   serial,
   venueLabel,
+  fundingLabel,
+  claimableDays,
+  claimableLabel,
   contractShort,
   txHashShort,
+  recipientWallet,
   downloadable = false,
+  saveNftEnabled = false,
+  onNftSaved,
 }: CertificateProps = {}) {
   const live = useShareFigure(1);
   const figure = given === undefined ? live : ({ state: "ready", text: given } as const);
   const worthLine = worth === undefined ? (figure.state === "ready" ? "WORTH $1.00 TODAY" : null) : worth;
+  const resolvedClaimable =
+    claimableLabel ?? (typeof claimableDays === "number" ? `CLAIMABLE FOR ${claimableDays} DAYS` : "CLAIMABLE FOR 30 DAYS");
+
   const holdingText = useRef<SVGTextElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
@@ -110,6 +142,12 @@ export function Certificate({
   const sheen = useRef<HTMLDivElement>(null);
   const hand = useRef<SVGPathElement>(null);
   const [certHash, setCertHash] = useState<string | null>(null);
+  const [nftStatus, setNftStatus] = useState<
+    | { state: "idle" }
+    | { state: "saving" }
+    | { state: "saved"; cid: string; gatewayUrl: string }
+    | { state: "error"; message: string }
+  >({ state: "idle" });
 
   useEffect(() => {
     const path = hand.current;
@@ -159,9 +197,9 @@ export function Certificate({
     };
   }, [desktop, reduced]);
 
-  const exportStandaloneSvg = async () => {
+  const serializeStandaloneSvg = async (): Promise<{ xml: string; sha256: string } | null> => {
     const el = svgRef.current;
-    if (!el) return;
+    if (!el) return null;
     const cs = getComputedStyle(document.documentElement);
     const maroon = cs.getPropertyValue("--maroon").trim() || "#4a121b";
     const gold = cs.getPropertyValue("--gold").trim() || "#d4af6a";
@@ -182,9 +220,10 @@ export function Certificate({
       .cert-vmark { fill: none; stroke: ${gold}; stroke-width: 2.2px; stroke-linecap: round; stroke-linejoin: round; }
       .cert-seal-v { fill: none; stroke: ${maroon}; stroke-width: 2.4px; stroke-linecap: round; stroke-linejoin: round; }
       .cert-seal-ring { fill: none; stroke: ${maroon}; stroke-width: 0.75px; stroke-opacity: 0.7; }
-      .cert-seal-text { fill: ${maroon}; font: 600 8.5px monospace; letter-spacing: 0.08em; }
+      .cert-seal-text { fill: ${maroon}; font: 600 8px monospace; letter-spacing: 0.08em; }
       .cert-viapp { fill: ${gold}; font-family: Georgia, serif; font-size: 38px; font-weight: 900; letter-spacing: 0.3em; }
       .cert-mono { fill: ${inkMuted}; font-family: monospace; letter-spacing: 0.22em; }
+      .cert-mono-gold { fill: ${gold}; font-family: monospace; letter-spacing: 0.16em; font-weight: 700; }
       .cert-mono-10 { font-size: 10px; letter-spacing: 0.12em; }
       .cert-mono-11 { font-size: 11px; }
       .cert-mono-12 { font-size: 12px; }
@@ -193,7 +232,6 @@ export function Certificate({
       .cert-hand { fill: none; stroke: ${gold}; stroke-width: 2.3px; stroke-linecap: round; stroke-linejoin: round; }
     `;
     clone.prepend(style);
-    // Resolve CSS vars inside gradients
     clone.querySelectorAll("stop").forEach((stop) => {
       const s = stop.getAttribute("style") ?? "";
       if (s.includes("--gold-deep")) stop.setAttribute("stop-color", goldDeep);
@@ -203,16 +241,82 @@ export function Certificate({
     const xml = new XMLSerializer().serializeToString(clone);
     const bytes = new TextEncoder().encode(xml);
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-    const hex = Array.from(digest).map((b) => b.toString(16).padStart(2, "0")).join("");
-    setCertHash(hex);
+    const sha256 = Array.from(digest).map((b) => b.toString(16).padStart(2, "0")).join("");
+    setCertHash(sha256);
+    return { xml, sha256 };
+  };
 
-    const blob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
+  const exportStandaloneSvg = async () => {
+    const out = await serializeStandaloneSvg();
+    if (!out) return;
+    const blob = new Blob([out.xml], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = `viapp-certificate-${serial ?? "gift"}.svg`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const saveCertificateNftToWallet = async () => {
+    setNftStatus({ state: "saving" });
+    try {
+      const out = await serializeStandaloneSvg();
+      if (!out) throw new Error("Certificate SVG not ready.");
+      const res = await fetch("/api/certificates/pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          svgXml: out.xml,
+          serial: serial ?? String(Date.now()).slice(-4),
+          holding: holding ?? "SHARES OF NVIDIA CORPORATION",
+          figure: figure.state === "ready" ? figure.text : "0.0000",
+          worth: worthLine,
+          venueLabel: venueLabel ?? "BASE MAINNET",
+          claimableLabel: resolvedClaimable,
+          recipientWallet: recipientWallet ?? null,
+          txHash: txHashShort ?? null,
+        }),
+      });
+      const data = (await res.json()) as
+        | { ok: true; svgCid: string; metadataCid: string; gatewayUrl: string; sha256: string }
+        | { ok: false; error?: string };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.ok ? "pin_failed" : data.error ?? "pin_failed");
+      }
+
+      const record: SavedCertificateRecord = {
+        serial: serial ?? String(Date.now()).slice(-4),
+        holding: holding ?? "SHARES OF NVIDIA CORPORATION",
+        figure: figure.state === "ready" ? figure.text : "0.0000",
+        worth: worthLine,
+        venueLabel: venueLabel ?? "BASE MAINNET",
+        claimableLabel: resolvedClaimable,
+        recipientWallet: recipientWallet ?? null,
+        svgCid: data.svgCid,
+        metadataCid: data.metadataCid,
+        gatewayUrl: data.gatewayUrl,
+        sha256: data.sha256,
+        savedAt: Date.now(),
+      };
+
+      try {
+        const raw = window.localStorage.getItem(SAVED_CERTS_KEY);
+        const existing: SavedCertificateRecord[] = raw ? (JSON.parse(raw) as SavedCertificateRecord[]) : [];
+        const deduped = [record, ...existing.filter((item) => item.svgCid !== record.svgCid)].slice(0, 25);
+        window.localStorage.setItem(SAVED_CERTS_KEY, JSON.stringify(deduped));
+      } catch {
+        // Non-fatal if storage blocked
+      }
+
+      setNftStatus({ state: "saved", cid: data.metadataCid, gatewayUrl: data.gatewayUrl });
+      onNftSaved?.(record);
+    } catch (err) {
+      setNftStatus({
+        state: "error",
+        message: err instanceof Error ? err.message : "Could not pin certificate NFT to IPFS.",
+      });
+    }
   };
 
   return (
@@ -269,99 +373,144 @@ export function Certificate({
           <rect x={24} y={24} width={WIDTH - 48} height={HEIGHT - 48} className="cert-frame cert-frame-inner" />
           <rect x={86} y={86} width={WIDTH - 172} height={HEIGHT - 172} className="cert-frame cert-frame-edge" />
 
-          {serial ? (
-            <text x={112} y={116} textAnchor="start" className="cert-mono cert-mono-10">
-              CERT #{serial}
-            </text>
-          ) : null}
+          <text x={112} y={114} textAnchor="start" className="cert-mono cert-mono-10">
+            {serial ? `CERT #${serial} · NFT` : "CERTIFIED SHARE GIFT"}
+          </text>
           {venueLabel ? (
-            <text x={768} y={116} textAnchor="end" className="cert-mono cert-mono-10">
+            <text x={768} y={114} textAnchor="end" className="cert-mono cert-mono-10">
               {venueLabel.toUpperCase()}
             </text>
           ) : null}
 
-          <path d={V_MARK_PATH} transform="translate(427 97) scale(1.0)" className="cert-vmark" />
-          <text x={440 + 5.7} y={158} textAnchor="middle" className="cert-viapp">
+          <path d={V_MARK_PATH} transform="translate(427 95) scale(0.95)" className="cert-vmark" />
+          <text x={440 + 5.7} y={154} textAnchor="middle" className="cert-viapp">
             VIAPP
           </text>
 
-          <text x={440} y={190} textAnchor="middle" className="cert-mono cert-mono-12">
+          <text x={440} y={184} textAnchor="middle" className="cert-mono cert-mono-12">
             THIS CERTIFIES THAT
           </text>
 
-          <g transform="translate(352 195) scale(0.95)">
+          <g transform="translate(352 188) scale(0.92)">
             <path d={HAND_PATH} className="cert-hand" ref={hand} />
           </g>
 
-          <text x={440} y={278} textAnchor="middle" className="cert-mono cert-mono-12">
+          <text x={440} y={268} textAnchor="middle" className="cert-mono cert-mono-12">
             OWNS
           </text>
 
           {figure.state === "ready" ? (
-            <text x={440} y={338} textAnchor="middle" className="cert-figure">
+            <text x={440} y={326} textAnchor="middle" className="cert-figure">
               {figure.text}
             </text>
           ) : figure.state === "loading" ? (
-            <rect x={366} y={296} width={148} height={46} rx={4} className="skeleton-svg" />
+            <rect x={366} y={284} width={148} height={46} rx={4} className="skeleton-svg" />
           ) : null}
 
-          <text x={440} y={366} textAnchor="middle" className="cert-mono cert-mono-13" ref={holdingText}>
+          <text x={440} y={354} textAnchor="middle" className="cert-mono cert-mono-13" ref={holdingText}>
             {holding ?? "SHARES OF NVIDIA CORPORATION"}
           </text>
 
           {worthLine !== null ? (
-            <text x={440} y={386} textAnchor="middle" className="cert-mono cert-mono-11">
-              {worthLine}
+            <text x={440} y={374} textAnchor="middle" className="cert-mono cert-mono-11">
+              {fundingLabel ? `${worthLine} · ${fundingLabel}` : worthLine}
             </text>
           ) : null}
 
-          <text x={190} y={426} textAnchor="middle" className="cert-mono cert-mono-10">
-            HELD ON STELLAR
+          <text
+            x={440}
+            y={394}
+            textAnchor="middle"
+            className="cert-mono-gold cert-mono-10"
+            style={{ fill: "var(--gold, #d4af6a)", letterSpacing: "0.16em", fontWeight: 700 }}
+          >
+            {resolvedClaimable.toUpperCase()}
           </text>
-          <text x={190} y={444} textAnchor="middle" className="cert-mono cert-mono-10">
-            {contractShort ?? "SOROBAN VAULT"}
+
+          <text x={190} y={434} textAnchor="middle" className="cert-mono cert-mono-10">
+            SETTLED VIA STELLAR
           </text>
-          <text x={690} y={426} textAnchor="middle" className="cert-mono cert-mono-10">
-            {txHashShort ? "VERIFIED TX" : "CLAIMED"}
+          <text x={190} y={452} textAnchor="middle" className="cert-mono cert-mono-10">
+            {contractShort ?? "CDG2MI...CBD4"}
           </text>
-          <text x={690} y={444} textAnchor="middle" className="cert-mono cert-mono-10">
-            {txHashShort ?? "WITH ONE LINK"}
+          <text x={690} y={434} textAnchor="middle" className="cert-mono cert-mono-10">
+            {txHashShort ? "VERIFIED TX" : "CLAIM WINDOW"}
+          </text>
+          <text x={690} y={452} textAnchor="middle" className="cert-mono cert-mono-10">
+            {txHashShort ?? resolvedClaimable.toUpperCase()}
           </text>
 
           <circle cx={SEAL.x} cy={SEAL.y} r={SEAL.r} fill="url(#cert-seal-gold)" className="cert-seal" />
           <circle cx={SEAL.x} cy={SEAL.y} r={SEAL.r - 2.5} className="cert-seal-ring" />
-          <circle cx={SEAL.x} cy={SEAL.y} r={21} className="cert-seal-ring" />
+          <circle cx={SEAL.x} cy={SEAL.y} r={19} className="cert-seal-ring" />
           <text className="cert-seal-text">
-            <textPath href="#cert-seal-arc" textLength={158} lengthAdjust="spacing">
-              VIAPP · VIAPP · VIAPP · VIAPP ·
+            <textPath href="#cert-seal-arc" textLength={146} lengthAdjust="spacing">
+              VIAPP · STELLAR · VERIFIED ·
             </textPath>
           </text>
-          <path d={V_MARK_PATH} transform={`translate(${SEAL.x - 14} ${SEAL.y - 9}) scale(1.0)`} className="cert-seal-v" />
+          <path d={V_MARK_PATH} transform={`translate(${SEAL.x - 13} ${SEAL.y - 8}) scale(0.92)`} className="cert-seal-v" />
         </svg>
         <div className="cert-sheen" ref={sheen} aria-hidden="true" />
       </div>
 
-      {downloadable ? (
-        <div style={{ marginTop: 14, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
-          <button
-            type="button"
-            onClick={() => void exportStandaloneSvg()}
-            style={{
-              padding: "9px 16px",
-              background: "var(--gold, #d4af6a)",
-              color: "#1a0b0e",
-              fontWeight: 700,
-              fontSize: 13,
-              borderRadius: 6,
-              border: "none",
-              cursor: "pointer",
-            }}
-          >
-            Download Certified Share SVG
-          </button>
+      {downloadable || saveNftEnabled ? (
+        <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+            {saveNftEnabled ? (
+              <button
+                type="button"
+                disabled={nftStatus.state === "saving"}
+                onClick={() => void saveCertificateNftToWallet()}
+                style={{
+                  padding: "10px 16px",
+                  background: "var(--gold, #d4af6a)",
+                  color: "#1a0b0e",
+                  fontWeight: 700,
+                  fontSize: 13,
+                  borderRadius: 6,
+                  border: "none",
+                  cursor: nftStatus.state === "saving" ? "wait" : "pointer",
+                }}
+              >
+                {nftStatus.state === "saving"
+                  ? "Pinning Certificate NFT to IPFS..."
+                  : nftStatus.state === "saved"
+                    ? "Saved to Wallet & IPFS"
+                    : "Save Certificate NFT to Wallet (IPFS)"}
+              </button>
+            ) : null}
+            {downloadable ? (
+              <button
+                type="button"
+                onClick={() => void exportStandaloneSvg()}
+                style={{
+                  padding: "10px 16px",
+                  background: saveNftEnabled ? "transparent" : "var(--gold, #d4af6a)",
+                  color: saveNftEnabled ? "var(--gold, #d4af6a)" : "#1a0b0e",
+                  fontWeight: 700,
+                  fontSize: 13,
+                  borderRadius: 6,
+                  border: saveNftEnabled ? "1px solid rgba(212, 175, 106, 0.55)" : "none",
+                  cursor: "pointer",
+                }}
+              >
+                Download Certificate SVG
+              </button>
+            ) : null}
+          </div>
+          {nftStatus.state === "saved" ? (
+            <p style={{ fontSize: 12, fontFamily: "monospace", color: "var(--gold, #d4af6a)" }}>
+              IPFS NFT Metadata pinned ({nftStatus.cid.slice(0, 18)}…) ·{" "}
+              <a href={nftStatus.gatewayUrl} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "underline" }}>
+                View on IPFS
+              </a>
+            </p>
+          ) : nftStatus.state === "error" ? (
+            <p style={{ fontSize: 12, color: "#ff9b9b" }}>{nftStatus.message}</p>
+          ) : null}
           {certHash ? (
-            <span style={{ fontSize: 11, fontFamily: "monospace", opacity: 0.8 }}>
-              SHA-256: {certHash.slice(0, 18)}…
+            <span style={{ fontSize: 11, fontFamily: "monospace", opacity: 0.78 }}>
+              SHA-256: {certHash.slice(0, 20)}…
             </span>
           ) : null}
         </div>

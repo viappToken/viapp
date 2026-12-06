@@ -6,12 +6,11 @@ import { VMark } from "@/components/hero/VMark";
 import "./nav.css";
 
 /**
- * The top bar. On the landing page the wordmark is plain text and the "Send a gift" button is
- * shown. On the send page the button is hidden, the wordmark links home, and the in-page anchors
- * point back at the landing page. Below 768px the three text links fold into a MENU sheet.
+ * Persistent top navigation bar across all pages:
+ * viapp | Send Gift | My Shares | Verify | Docs | CTA
  */
-export function SiteNav({ page = "landing" }: { page?: "landing" | "send" | "home" }) {
-  const onSend = page === "send" || page === "home";
+export function SiteNav({ page = "landing" }: { page?: "landing" | "send" | "home" | "shares" }) {
+  const onSend = page === "send" || page === "home" || page === "shares";
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -30,7 +29,6 @@ export function SiteNav({ page = "landing" }: { page?: "landing" | "send" | "hom
       setOpen(false);
       button.current?.focus();
     };
-    // A tap on MENU itself is the toggle's job, so only taps elsewhere count as outside.
     const onPointer = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Node)) return;
@@ -58,15 +56,15 @@ export function SiteNav({ page = "landing" }: { page?: "landing" | "send" | "hom
       )}
       <div className="site-nav-right">
         <div className="site-links">
-          <Link className="site-link" href="/deeds" prefetch={false}>
-            Land Deeds
+          <Link className="site-link" href="/send" prefetch={false}>
+            Send Gift
+          </Link>
+          <Link className="site-link" href="/shares" prefetch={false}>
+            My Shares
           </Link>
           <Link className="site-link" href="/verify" prefetch={false}>
             Verify
           </Link>
-          <a className="site-link" href={onSend ? "/#how" : "#how"}>
-            How it works
-          </a>
           <Link className="site-link" href="/docs" prefetch={false}>
             Docs
           </Link>
@@ -81,22 +79,22 @@ export function SiteNav({ page = "landing" }: { page?: "landing" | "send" | "hom
         >
           <span className="site-menu-label">{open ? "CLOSE" : "MENU"}</span>
         </button>
-        {onSend ? null : (
+        {page === "send" ? null : (
           <Link className="site-nav-cta" href="/send" prefetch={false}>
             Send a gift
           </Link>
         )}
       </div>
       <div className="site-sheet" id={sheetId} ref={sheet} hidden={!open}>
-        <Link className="site-sheet-link" href="/deeds" prefetch={false} onClick={close}>
-          <span className="site-sheet-label">Land Deeds</span>
+        <Link className="site-sheet-link" href="/send" prefetch={false} onClick={close}>
+          <span className="site-sheet-label">Send Gift</span>
+        </Link>
+        <Link className="site-sheet-link" href="/shares" prefetch={false} onClick={close}>
+          <span className="site-sheet-label">My Shares &amp; Certificates</span>
         </Link>
         <Link className="site-sheet-link" href="/verify" prefetch={false} onClick={close}>
           <span className="site-sheet-label">Verify</span>
         </Link>
-        <a className="site-sheet-link" href={onSend ? "/#how" : "#how"} onClick={close}>
-          <span className="site-sheet-label">How it works</span>
-        </a>
         <Link className="site-sheet-link" href="/docs" prefetch={false} onClick={close}>
           <span className="site-sheet-label">Docs</span>
         </Link>

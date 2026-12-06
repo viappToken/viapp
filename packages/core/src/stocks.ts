@@ -31,7 +31,7 @@ export async function handleStocks(opts?: {
   const baseStocks = getStellarStocks(passphrase);
 
   const live = opts?.skipLiveFetch
-    ? { solanaUsd: {}, bnbUsd: {} }
+    ? { baseUsd: {}, solanaUsd: {} }
     : await fetchLiveMultiVenuePrices();
 
   let anyLive = false;

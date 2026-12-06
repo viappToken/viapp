@@ -10,6 +10,7 @@ import {
 import type { NextRequest } from "next/server";
 import { handleClaim } from "@viapp/core/src/claim.js";
 import { parseGiftId } from "@viapp/core/src/gift.js";
+import { validateRecipientForChain, type StockPlatformVenue } from "@viapp/core/src/multi-venue.js";
 import { handleQuote } from "@viapp/core/src/quote.js";
 import {
   DEFAULT_STELLAR_RPC_URL,
@@ -122,7 +123,63 @@ async function handle(request: NextRequest): Promise<Response> {
       });
     }
 
-    // 2. Encrypted document upload (Pinata IPFS, ciphertext only)
+    // 2. Pin maroon-and-gold Share Certificate SVG + NFT metadata JSON to Pinata IPFS
+    if (path === "/api/certificates/pin" && request.method === "POST") {
+      const body = (await readCappedJson(request, 2 * 1024 * 1024)) as {
+        svgXml?: unknown;
+        serial?: unknown;
+        holding?: unknown;
+        figure?: unknown;
+        worth?: unknown;
+        venueLabel?: unknown;
+        claimableLabel?: unknown;
+        recipientWallet?: unknown;
+        txHash?: unknown;
+      } | null;
+      if (!body || typeof body.svgXml !== "string" || !body.svgXml.includes("<svg")) {
+        return jsonResponse(400, { ok: false, error: "invalid_svg" });
+      }
+      const serial = typeof body.serial === "string" ? body.serial.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) : "gift";
+      const svgBytes = new TextEncoder().encode(body.svgXml);
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", svgBytes));
+      const sha256 = Array.from(digest).map((b) => b.toString(16).padStart(2, "0")).join("");
+
+      try {
+        const pinnedSvg = await pinEncryptedBlob(svgBytes, `viapp-cert-${serial}.svg`);
+        const gateway = (process.env.PINATA_GATEWAY_URL || "https://gateway.pinata.cloud/ipfs").replace(/\/$/, "");
+        const imageUri = `ipfs://${pinnedSvg.cid}`;
+        const metadata = {
+          name: `ViApp Share Certificate #${serial}`,
+          description: `${String(body.figure ?? "")} ${String(body.holding ?? "SHARES")} — verifiable on-chain stock gift certificate.`,
+          image: imageUri,
+          external_url: `${gateway}/${pinnedSvg.cid}`,
+          attributes: [
+            { trait_type: "Holding", value: String(body.holding ?? "SHARES") },
+            { trait_type: "Shares", value: String(body.figure ?? "0") },
+            { trait_type: "Worth", value: String(body.worth ?? "") },
+            { trait_type: "Destination Chain", value: String(body.venueLabel ?? "Base Mainnet") },
+            { trait_type: "Claim Window", value: String(body.claimableLabel ?? "CLAIMABLE FOR 30 DAYS") },
+            { trait_type: "Recipient Wallet", value: String(body.recipientWallet ?? "Pending Claim") },
+            { trait_type: "SHA-256", value: sha256 },
+          ],
+        };
+        const metaBytes = new TextEncoder().encode(JSON.stringify(metadata, null, 2));
+        const pinnedMeta = await pinEncryptedBlob(metaBytes, `viapp-cert-${serial}-metadata.json`);
+        return jsonResponse(200, {
+          ok: true,
+          svgCid: pinnedSvg.cid,
+          metadataCid: pinnedMeta.cid,
+          gatewayUrl: `${gateway}/${pinnedSvg.cid}`,
+          metadataGatewayUrl: `${gateway}/${pinnedMeta.cid}`,
+          sha256,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "pin_failed";
+        return jsonResponse(msg === "pinata_not_configured" ? 503 : 502, { ok: false, error: msg });
+      }
+    }
+
+    // 2b. Encrypted document upload (Pinata IPFS, ciphertext only)
     if (path === "/api/documents/upload" && request.method === "POST") {
       const body = (await readCappedJson(request, MAX_UPLOAD_JSON_BYTES)) as {
         ciphertextBase64?: unknown;
@@ -421,6 +478,13 @@ async function handle(request: NextRequest): Promise<Response> {
     if (path === "/api/gift/prepare" && request.method === "POST") {
       const parsedBody = (await readCappedJson(request)) as Record<string, unknown> | null;
       if (!parsedBody || typeof parsedBody !== "object") return jsonResponse(400, { ok: false, error: "bad_json" });
+      if (typeof parsedBody.destinationChain === "string" && typeof parsedBody.recipient === "string") {
+        const dest = parsedBody.destinationChain as StockPlatformVenue;
+        const check = validateRecipientForChain(parsedBody.recipient, dest);
+        if (!check.ok) {
+          return jsonResponse(400, { ok: false, error: check.code, message: check.message });
+        }
+      }
       try {
         const res = await prepareStellarCreateGiftTx({
           sender: String(parsedBody.sender ?? ""),

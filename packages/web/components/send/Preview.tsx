@@ -34,36 +34,49 @@ function useTweened(target: number): number {
   return reduced ? target : value;
 }
 
-// The certificate's own pen is drawn by the hero's scroll progress; here it is simply fully drawn.
 const DRAWN = { "--hand": 1 } as CSSProperties;
 
-/** What the friend will see: the certificate with the estimated shares, and the note under it. */
+/** What the friend will see: the maroon-and-gold certificate with estimated shares, claimable days, and note. */
 export function Preview({
   stockName,
   shares,
   amount,
   note,
   venueLabel,
+  fundingLabel,
+  claimableDays = 30,
+  recipientLabel,
 }: {
   stockName: string | null;
   shares: number;
   amount: number;
   note: string;
   venueLabel?: string;
+  fundingLabel?: string;
+  claimableDays?: number;
+  recipientLabel?: string;
 }) {
   const figure = useTweened(shares);
   return (
     <div className="send-preview">
-      <p className="send-label send-label-small">WHAT THEY&apos;LL SEE (CERTIFIED SHARE RECEIPT)</p>
+      <p className="send-label send-label-small">RECIPIENT CERTIFICATE PREVIEW (MAROON &amp; GOLD NFT)</p>
       <div className="send-cert" style={DRAWN}>
         <Certificate
           figure={figure.toFixed(4)}
           holding={stockName === null ? "SHARES" : `SHARES OF ${stockName.toUpperCase()}`}
           worth={`WORTH $${usd(amount)}`}
           venueLabel={venueLabel}
+          fundingLabel={fundingLabel}
+          claimableDays={claimableDays}
           contractShort="CDG2MI...CBD4"
+          downloadable
         />
       </div>
+      {recipientLabel ? (
+        <p style={{ marginTop: 10, fontSize: 12, fontFamily: "monospace", color: "var(--gold, #d4af6a)" }}>
+          Delivering to: {recipientLabel}
+        </p>
+      ) : null}
       {note.trim() === "" ? null : (
         <p className="send-preview-note" style={{ fontFamily: displayItalic.style.fontFamily }}>
           {note}
