@@ -5,7 +5,7 @@
 [![CI - viapp Protocol](https://github.com/viappToken/viapp/actions/workflows/ci.yml/badge.svg)](https://github.com/viappToken/viapp/actions/workflows/ci.yml)
 [![Stellar Network](https://img.shields.io/badge/Stellar-Testnet%20MVP-blue.svg)](https://stellar.expert/explorer/testnet/contract/CDG2MIJEGLAIS37FXNF3KSFIQYL4VN5AUVLRLXK47SHQTHVVILPKCBD4)
 [![Stellar Smart Contracts](https://img.shields.io/badge/Soroban-wasm32v1--none-purple.svg)](packages/contracts/stellar)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-green.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 Send someone their first share of Apple, NVIDIA, or Tesla as a shareable link. The recipient opens the link, signs in with Google, email, or a Stellar wallet, and claims tokenized stock on the **Stellar Testnet** with zero gas fees via ViApp's sponsored relayer.
 
@@ -159,4 +159,4 @@ stellar contract invoke \
 
 ## License
 
-Apache 2.0 License (with MIT UI components attributed in [`CONTRIBUTORS.md`](CONTRIBUTORS.md)).
+MIT License (with UI attribution in [`CONTRIBUTORS.md`](CONTRIBUTORS.md)).

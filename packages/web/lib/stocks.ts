@@ -1,25 +1,30 @@
 import { useSyncExternalStore } from "react";
-import { isAddress, type Address } from "viem";
 
-/**
- * One stock from GET /api/stocks. `market.open` is null when Binance has no market status for the
- * token, and `nextOpenTime` is a Unix time when it is known (the upstream docs do not say whether
- * seconds or milliseconds, so the picker accepts either).
- */
+export type VenueOption = {
+  venue: "solana_xstocks" | "bnb_bstocks" | "stellar_sac";
+  label: string;
+  ticker: string;
+  chainName: string;
+  mintOrContract: string;
+  priceUsd: string;
+  isLive: boolean;
+};
+
 export type Stock = {
   address: string;
   symbol: string;
   name: string;
   decimals: number;
   priceUsd: number | null;
+  priceSource: "reflector_oracle" | "live_multi_venue" | "testnet_reference";
   market: { open: boolean | null; nextOpenTime: number | null };
   logoUrl: string | null;
-  venue?: "bnb" | "stellar";
+  venues?: VenueOption[];
 };
 
 export type StocksState =
   | { status: "loading" }
-  | { status: "ready"; stocks: readonly Stock[] }
+  | { status: "ready"; stocks: readonly Stock[]; priceSource: "reflector_oracle" | "live_multi_venue" | "testnet_reference" }
   | { status: "failed" };
 
 type ShareFigure = { state: "loading" } | { state: "ready"; text: string } | { state: "hidden" };
@@ -27,108 +32,88 @@ type ShareFigure = { state: "loading" } | { state: "ready"; text: string } | { s
 const LOADING: StocksState = { status: "loading" };
 const FAILED: StocksState = { status: "failed" };
 const REQUEST_TIMEOUT_MS = 20_000;
-// One more try after a failure, because the server's first boot can take a few seconds.
 const RETRY_DELAY_MS = 5_000;
-const SHARE_SYMBOL = "NVDAB";
-// Display only: the on-chain name with its legal suffix stripped, so "NVIDIA Corp" reads "NVIDIA".
-const NAME_SUFFIXES = [
-  " (bStocks)",
-  " (bStock)",
-  " Corporation",
-  " Platforms Inc.",
-  " Platforms",
-  " Corp",
-  " Inc.",
-  " Inc",
-];
+const SHARE_SYMBOL = "NVDA";
+const NAME_SUFFIXES = [" Corporation", " Platforms Inc.", " Platforms", " Corp", " Inc.", " Inc"];
 
-const stateByChain: Record<"stellar" | "bnb", StocksState> = {
-  stellar: LOADING,
-  bnb: LOADING,
-};
-const listenersByChain: Record<"stellar" | "bnb", Set<() => void>> = {
-  stellar: new Set(),
-  bnb: new Set(),
-};
-const startedByChain: Record<"stellar" | "bnb", boolean> = {
-  stellar: false,
-  bnb: false,
-};
+let currentState: StocksState = LOADING;
+const listeners = new Set<() => void>();
+let started = false;
 
-function publish(chain: "stellar" | "bnb", next: StocksState): void {
-  stateByChain[chain] = next;
-  listenersByChain[chain].forEach((listener) => listener());
+function publish(next: StocksState): void {
+  currentState = next;
+  listeners.forEach((listener) => listener());
 }
 
 function safeLogo(value: unknown): string | null {
   if (typeof value !== "string") return null;
   try {
     const url = new URL(value);
-    const host = url.hostname;
-    const okHost =
-      host.endsWith(".bnbstatic.com") ||
-      host.endsWith(".stellar.org") ||
-      host.endsWith("githubusercontent.com") ||
-      host.includes("stellar") ||
-      host.includes("binance");
-    return url.protocol === "https:" && okHost ? url.href : null;
+    return url.protocol === "https:" ? url.href : null;
   } catch {
     return null;
   }
 }
 
-function isValidAddress(address: unknown): address is string {
-  if (typeof address !== "string") return false;
-  if (isAddress(address)) return true;
-  if ((address.startsWith("C") || address.startsWith("G")) && address.length === 56) return true;
-  if (/^[A-Za-z0-9_-]{3,66}$/.test(address)) return true;
-  return false;
+function isValidStellarId(address: unknown): address is string {
+  return typeof address === "string" && (address.startsWith("C") || address.startsWith("G")) && address.length === 56;
 }
 
-// The text fields are shown as plain text only, and a price that is not a positive number is dropped.
-function parseStocks(body: unknown): Stock[] | null {
+function parseStocks(body: unknown): { stocks: Stock[]; priceSource: "reflector_oracle" | "live_multi_venue" | "testnet_reference" } | null {
   if (typeof body !== "object" || body === null) return null;
-  const list = (body as { stocks?: unknown }).stocks;
-  if (!Array.isArray(list)) return null;
+  const raw = body as { stocks?: unknown; priceSource?: unknown };
+  if (!Array.isArray(raw.stocks)) return null;
+  const topSource =
+    raw.priceSource === "live_multi_venue"
+      ? "live_multi_venue"
+      : raw.priceSource === "reflector_oracle"
+        ? "reflector_oracle"
+        : "testnet_reference";
   const stocks: Stock[] = [];
-  for (const row of list as unknown[]) {
+  for (const row of raw.stocks as unknown[]) {
     if (typeof row !== "object" || row === null) continue;
-    const { address, contractId, symbol, code, name, decimals, priceUsd, market, logoUrl, venue } = row as Record<string, unknown>;
-    const resolvedAddress = typeof address === "string" && address.length > 0 ? address : typeof contractId === "string" ? contractId : null;
-    if (!resolvedAddress || !isValidAddress(resolvedAddress)) continue;
+    const { address, contractId, symbol, code, name, decimals, priceUsd, priceSource, market, logoUrl, venues } =
+      row as Record<string, unknown>;
+    const resolvedAddress =
+      typeof address === "string" && address.length > 0
+        ? address
+        : typeof contractId === "string"
+          ? contractId
+          : null;
+    if (!resolvedAddress || !isValidStellarId(resolvedAddress)) continue;
     const resolvedSymbol = typeof symbol === "string" ? symbol : typeof code === "string" ? code : null;
     if (!resolvedSymbol || typeof name !== "string") continue;
-    if (typeof decimals !== "number" || !Number.isInteger(decimals) || decimals < 0 || decimals > 77) continue;
+    if (typeof decimals !== "number" || !Number.isInteger(decimals) || decimals < 0 || decimals > 18) continue;
     const price = typeof priceUsd === "string" ? Number(priceUsd) : typeof priceUsd === "number" ? priceUsd : Number.NaN;
     const { open, nextOpenTime } = (typeof market === "object" && market !== null ? market : {}) as Record<string, unknown>;
-    const venueVal = typeof venue === "string" && (venue === "bnb" || venue === "stellar")
-      ? venue
-      : resolvedSymbol.endsWith("B")
-      ? "bnb"
-      : "stellar";
     stocks.push({
       address: resolvedAddress,
       symbol: resolvedSymbol,
       name,
       decimals,
       priceUsd: Number.isFinite(price) && price > 0 ? price : null,
+      priceSource:
+        priceSource === "live_multi_venue"
+          ? "live_multi_venue"
+          : priceSource === "reflector_oracle"
+            ? "reflector_oracle"
+            : topSource,
       market: {
         open: typeof open === "boolean" ? open : true,
         nextOpenTime: typeof nextOpenTime === "number" && Number.isFinite(nextOpenTime) && nextOpenTime > 0 ? nextOpenTime : null,
       },
       logoUrl: safeLogo(logoUrl),
-      venue: venueVal,
+      venues: Array.isArray(venues) ? (venues as VenueOption[]) : undefined,
     });
   }
-  return stocks;
+  return { stocks, priceSource: topSource };
 }
 
-async function fetchStocks(chain: "stellar" | "bnb"): Promise<Stock[] | null> {
+async function fetchStocks(): Promise<{ stocks: Stock[]; priceSource: "reflector_oracle" | "live_multi_venue" | "testnet_reference" } | null> {
   try {
-    const url = `/api/stocks?chain=${chain}`;
-    const response = await fetch(url, {
+    const response = await fetch("/api/stocks", {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      headers: { accept: "application/json", "x-viapp-chain": chain },
+      headers: { accept: "application/json" },
     });
     if (!response.ok) return null;
     return parseStocks(await response.json());
@@ -137,98 +122,58 @@ async function fetchStocks(chain: "stellar" | "bnb"): Promise<Stock[] | null> {
   }
 }
 
-async function loadChain(chain: "stellar" | "bnb"): Promise<void> {
-  let stocks = await fetchStocks(chain);
-  if (stocks === null) {
+async function loadStocks(): Promise<void> {
+  let result = await fetchStocks();
+  if (result === null) {
     await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-    stocks = await fetchStocks(chain);
+    result = await fetchStocks();
   }
-  publish(chain, stocks === null ? FAILED : { status: "ready", stocks });
+  publish(result === null ? FAILED : { status: "ready", stocks: result.stocks, priceSource: result.priceSource });
 }
 
-function subscribeChain(chain: "stellar" | "bnb", listener: () => void): () => void {
-  listenersByChain[chain].add(listener);
-  if (!startedByChain[chain]) {
-    startedByChain[chain] = true;
-    void loadChain(chain);
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  if (!started) {
+    started = true;
+    void loadStocks();
   }
   return () => {
-    listenersByChain[chain].delete(listener);
+    listeners.delete(listener);
   };
 }
 
-/** The live stock list from GET /api/stocks, fetched once and shared by every component on the page. */
-export function useStocks(chain: "stellar" | "bnb" = "stellar"): StocksState {
-  return useSyncExternalStore(
-    (listener) => subscribeChain(chain, listener),
-    () => stateByChain[chain],
-    () => LOADING,
-  );
+export function useStocks(_chain?: "stellar"): StocksState {
+  return useSyncExternalStore(subscribe, () => currentState, () => LOADING);
 }
 
-/**
- * A share count as people read it: four decimals, so "0.004286236788621920957187943902261" shows as
- * "0.0043". The chain keeps every digit; this is display only.
- */
-export function formatShares(text: string): string {
-  const value = Number(text);
-  if (!Number.isFinite(value) || value <= 0) return text;
-  return value < 0.0001 ? value.toPrecision(2) : value.toFixed(4);
-}
-
-/** The on-chain name with legal suffixes removed: "Tesla, Inc." becomes "Tesla". */
 export function displayName(name: string): string {
-  let text = name.trim();
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const suffix of NAME_SUFFIXES) {
-      if (text.endsWith(suffix) && text.length > suffix.length) {
-        text = text.slice(0, -suffix.length).trimEnd();
-        changed = true;
-      }
-    }
-    // "Tesla, Inc." leaves a comma behind once the suffix is gone.
-    if (text.endsWith(",") && text.length > 1) {
-      text = text.slice(0, -1).trimEnd();
-      changed = true;
-    }
+  for (const suffix of NAME_SUFFIXES) {
+    if (name.endsWith(suffix)) return name.slice(0, -suffix.length);
   }
-  return text;
+  return name;
 }
 
-/** The display name uppercased for the ticker: "NVIDIA Corp" becomes "NVIDIA". */
-function tickerName(name: string): string {
-  return displayName(name).toUpperCase();
+export function tickerEntries(stocks: readonly Stock[]): { symbol: string; name: string; price: string }[] {
+  return stocks
+    .filter((stock): stock is Stock & { priceUsd: number } => stock.priceUsd !== null)
+    .map((stock) => ({
+      symbol: stock.symbol,
+      name: displayName(stock.name),
+      price: stock.priceUsd.toFixed(2),
+    }));
 }
 
-/** A price rounded to 2 decimals with thousands separators, for example 1,234.50. */
-function formatPrice(price: number): string {
-  return price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export function formatShares(shares: string): string {
+  const num = Number(shares);
+  if (!Number.isFinite(num)) return shares;
+  return num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
 }
 
-type TickerEntry = { symbol: string; name: string; price: string };
-
-/** One entry per stock that has a live price. A stock without a price is left out, never guessed. */
-export function tickerEntries(stocks: readonly Stock[]): TickerEntry[] {
-  const entries: TickerEntry[] = [];
-  const seenSymbols = new Set<string>();
-  for (const stock of stocks) {
-    if (stock.priceUsd === null) continue;
-    const base = stock.symbol.replace(/B$/, "");
-    if (seenSymbols.has(base)) continue;
-    seenSymbols.add(base);
-    entries.push({ symbol: stock.symbol, name: tickerName(stock.name), price: formatPrice(stock.priceUsd) });
-  }
-  return entries;
-}
-
-/** How many NVDA shares one dollar buys at the live price: 1 / priceUsd, to four decimals. */
-export function useShareFigure(): ShareFigure {
+export function useShareFigure(usdAmount: number): ShareFigure {
   const state = useStocks();
   if (state.status === "loading") return { state: "loading" };
   if (state.status === "failed") return { state: "hidden" };
-  const price = state.stocks.find((stock) => stock.symbol === "NVDA" || stock.symbol === SHARE_SYMBOL)?.priceUsd ?? null;
-  if (price === null) return { state: "hidden" };
-  return { state: "ready", text: (1 / price).toFixed(4) };
+  const target = state.stocks.find((s) => s.symbol === SHARE_SYMBOL) ?? state.stocks[0];
+  if (!target || target.priceUsd === null) return { state: "hidden" };
+  return { state: "ready", text: (usdAmount / target.priceUsd).toFixed(4) };
 }

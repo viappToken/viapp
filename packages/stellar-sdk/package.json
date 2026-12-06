@@ -1,0 +1,52 @@
+{
+  "name": "@viapptoken/stellar-sdk",
+  "version": "0.1.0",
+  "description": "Official TypeScript SDK for ViApp RWA on Stellar — Soroban v27 Certified Land Deed Registry, AES-256-GCM Document Verification, and Tokenized Asset Gift Vault.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "stellar",
+    "soroban",
+    "rwa",
+    "real-estate",
+    "land-registry",
+    "tokenized-stocks",
+    "viapp"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/viappToken/viapp.git",
+    "directory": "packages/stellar-sdk"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^16.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.4",
+    "typescript": "7.0.2",
+    "vitest": "5.0.3"
+  }
+}

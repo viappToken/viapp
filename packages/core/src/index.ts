@@ -13,8 +13,9 @@ export * from "./sep38.js";
 export * from "./client/stellar.js";
 export * from "./stellar-rpc.js";
 
-// Stocks, Trading, Quoting & Reserve Attestations on Stellar
+// Stocks, Multi-Venue Quoting (Solana xStocks + BNB bStocks + Stellar SAC), Trading & Reserve Attestations
 export * from "./stocks-stellar.js";
+export * from "./multi-venue.js";
 export * from "./trade-stellar.js";
 export * from "./quote-stellar.js";
 export * from "./bridge.js";

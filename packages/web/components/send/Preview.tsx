@@ -38,16 +38,30 @@ function useTweened(target: number): number {
 const DRAWN = { "--hand": 1 } as CSSProperties;
 
 /** What the friend will see: the certificate with the estimated shares, and the note under it. */
-export function Preview({ stockName, shares, amount, note }: { stockName: string | null; shares: number; amount: number; note: string }) {
+export function Preview({
+  stockName,
+  shares,
+  amount,
+  note,
+  venueLabel,
+}: {
+  stockName: string | null;
+  shares: number;
+  amount: number;
+  note: string;
+  venueLabel?: string;
+}) {
   const figure = useTweened(shares);
   return (
     <div className="send-preview">
-      <p className="send-label send-label-small">WHAT THEY&apos;LL SEE</p>
+      <p className="send-label send-label-small">WHAT THEY&apos;LL SEE (CERTIFIED SHARE RECEIPT)</p>
       <div className="send-cert" style={DRAWN}>
         <Certificate
           figure={figure.toFixed(4)}
           holding={stockName === null ? "SHARES" : `SHARES OF ${stockName.toUpperCase()}`}
           worth={`WORTH $${usd(amount)}`}
+          venueLabel={venueLabel}
+          contractShort="CDG2MI...CBD4"
         />
       </div>
       {note.trim() === "" ? null : (

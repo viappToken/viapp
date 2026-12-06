@@ -1,6 +1,6 @@
 {
   "name": "@viapp/web",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -15,8 +15,10 @@
     "check:leaks": "node scripts/check-leaks.mjs"
   },
   "dependencies": {
+    "@stellar/freighter-api": "^6.0.1",
+    "@stellar/stellar-sdk": "^16.0.1",
     "@viapp/core": "*",
-    "@privy-io/react-auth": "3.48.0",
+    "@viapptoken/stellar-sdk": "*",
     "@react-three/drei": "10.7.9",
     "@react-three/fiber": "9.8.1",
     "framer-motion": "14.0.0",
@@ -30,7 +32,6 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "three": "0.186.1",
-    "viem": "2.57.3",
     "zod": "4.6.5"
   },
   "devDependencies": {

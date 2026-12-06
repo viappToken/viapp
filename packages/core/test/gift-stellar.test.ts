@@ -36,12 +36,10 @@ describe("Stellar Claim Key and Link Protocol", () => {
     expect(kp.publicKey()).toBe(key.address);
   });
 
-  it("detects chain as stellar for S... keys and bnb for 0x... keys", () => {
+  it("detects chain as stellar for S... keys and rejects non-Stellar 0x keys", () => {
     const stellarKey = newStellarClaimKey();
-    const bnbKey = newClaimKey("bnb");
-
     expect(detectChain(stellarKey.privateKey)).toBe("stellar");
-    expect(detectChain(bnbKey.privateKey)).toBe("bnb");
+    expect(() => detectChain("0x" + "1".repeat(64))).toThrow(LinkError);
   });
 
   it("builds and parses Stellar gift links (/g/stellar/:id#key)", () => {

@@ -27,13 +27,20 @@ jobs:
         with:
           workspaces: packages/contracts/stellar -> target
 
-      - name: Run Soroban Contract Unit & Auth-Tree Tests
-        working-directory: packages/contracts/stellar
-        run: cargo test --verbose
+      - name: Run Soroban GiftVault & LandDeedVault Unit & Auth-Tree Tests
+        run: |
+          cargo test --manifest-path packages/contracts/stellar/Cargo.toml --verbose
+          cargo test --manifest-path packages/contracts/land-registry/Cargo.toml --verbose
 
-      - name: Verify wasm32v1-none Release Compilation
-        working-directory: packages/contracts/stellar
-        run: cargo rustc --lib --crate-type=cdylib --target=wasm32v1-none --release
+      - name: Build wasm32v1-none Releases & Enforce 128 KB Limit
+        run: |
+          cargo rustc --manifest-path packages/contracts/stellar/Cargo.toml --lib --crate-type=cdylib --target=wasm32v1-none --release
+          cargo rustc --manifest-path packages/contracts/land-registry/Cargo.toml --lib --crate-type=cdylib --target=wasm32v1-none --release
+          GIFT_SIZE=$(stat -c%s packages/contracts/stellar/target/wasm32v1-none/release/viapp_gift_vault.wasm)
+          LAND_SIZE=$(stat -c%s packages/contracts/land-registry/target/wasm32v1-none/release/viapp_land_registry.wasm)
+          echo "GiftVault WASM: ${GIFT_SIZE} bytes | LandDeedVault WASM: ${LAND_SIZE} bytes (max 131072)"
+          test "$GIFT_SIZE" -le 131072
+          test "$LAND_SIZE" -le 131072
 
   test-typescript:
     name: TypeScript Core, Agent & Web Verification
@@ -50,17 +57,15 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      - name: Run Core & Stellar Protocol Test Suites
+      - name: Verify Zero Legacy EVM Dependencies
         run: |
-          npx vitest run packages/core/test/bridge.test.ts
-          npx vitest run packages/core/test/stocks-stellar.test.ts
-          npx vitest run packages/core/test/stellar-client.test.ts
-          npx vitest run packages/core/test/gift-stellar.test.ts
-          npx vitest run packages/core/test/claim-stellar.test.ts
-          npx vitest run packages/core/test/quote-unified.test.ts
-          npx vitest run packages/core/test/sep.test.ts
-          npx vitest run packages/core/test/fuzz-stellar-claim.test.ts
-          npx vitest run packages/core/test/trade-stellar.test.ts
-          npx vitest run packages/core/test/mainnet-readiness.test.ts
-          npx vitest run packages/agent/test/
-          npm run community:check
+          ! grep -rnE 'from "viem"|@privy-io/react-auth|venue:\s*"bnb"' packages/core/src packages/web/app packages/web/components packages/agent/src
+
+      - name: Run All Workspace Test Suites
+        run: npm test
+
+      - name: Build Next.js Web App
+        run: npm run build:web
+
+      - name: Run Community Pre-Flight Check
+        run: npm run community:check

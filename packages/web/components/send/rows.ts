@@ -1,40 +1,31 @@
-import type { SendStep, WrapStep } from "@viapp/core/src/client/send.js";
-import type { Hex } from "viem";
-import type { WalletPhase } from "./signer";
-
-export type RowId = "quote" | "approve-usdt" | "swap" | "approve-vault" | "create" | "wrap" | "link";
-
-/** "working" is a wait on ViApp's server or a settlement, with no wallet involved. */
+export type RowId = "quote" | "prepare" | "create" | "link";
 export type RowState = "waiting" | "working" | "in-wallet" | "confirming" | "done" | "failed";
-
-export type Row = { id: RowId; shown: boolean; state: RowState; hash: Hex | null };
-
-/** The call sheet: one row per step, and which row is the one on screen now. */
+export type Row = { id: RowId; shown: boolean; state: RowState; hash: string | null };
 export type Sheet = { rows: Row[]; active: RowId | null };
 
-// The order the spec gives. The approve-usdt row only shows once the quote asks for it.
-const ORDER: readonly RowId[] = ["quote", "approve-usdt", "swap", "approve-vault", "create", "wrap", "link"];
+export type SendStep =
+  | { kind: "quote" }
+  | { kind: "prepare" }
+  | { kind: "create" }
+  | { kind: "confirming"; hash?: string }
+  | { kind: "link-ready"; giftId: bigint; link: string; txHash: string };
+
+const ORDER: readonly RowId[] = ["quote", "prepare", "create", "link"];
 
 export function newSheet(): Sheet {
-  return { rows: ORDER.map((id) => ({ id, shown: id !== "approve-usdt", state: "waiting", hash: null })), active: null };
+  return { rows: ORDER.map((id) => ({ id, shown: true, state: "waiting", hash: null })), active: null };
 }
 
 export function rowLabel(id: RowId, stockName: string): string {
   switch (id) {
     case "quote":
-      return "Price check";
-    case "approve-usdt":
-      return "Allow USDT for the trade";
-    case "swap":
-      return `Buy ${stockName}`;
-    case "approve-vault":
-      return "Let the vault hold it";
+      return "Compute Stellar quote";
+    case "prepare":
+      return `Prepare Soroban ${stockName} escrow`;
     case "create":
-      return "Seal the gift";
-    case "wrap":
-      return "Gift wrap, 5 cents";
+      return "Sign & submit in Freighter";
     case "link":
-      return "Link ready";
+      return "Gift link ready";
   }
 }
 
@@ -48,55 +39,26 @@ function finish(sheet: Sheet, id: RowId): Sheet {
 }
 
 function activate(sheet: Sheet, id: RowId, state: RowState): Sheet {
-  return { ...set(sheet, id, { state, hash: null, shown: true }), active: id };
+  return { ...set(sheet, id, { state, shown: true }), active: id };
 }
 
-/** Moves the sheet on when sendGift or wrapGift yields a step: the step before it is done, this one is active. */
-export function applyStep(sheet: Sheet, step: SendStep | WrapStep): Sheet {
+export function applyStep(sheet: Sheet, step: SendStep): Sheet {
   switch (step.kind) {
     case "quote":
       return activate(sheet, "quote", "working");
-    case "approve-usdt":
-      return activate(finish(sheet, "quote"), "approve-usdt", "in-wallet");
-    case "swap":
-      return activate(finish(finish(sheet, "quote"), "approve-usdt"), "swap", "in-wallet");
-    case "approve-vault":
-      return activate(finish(sheet, "swap"), "approve-vault", "in-wallet");
-    case "key-pending":
-      return finish(sheet, "approve-vault");
+    case "prepare":
+      return activate(finish(sheet, "quote"), "prepare", "working");
     case "create":
-      return activate(sheet, "create", "in-wallet");
-    case "link-ready":
-      // The link comes before the wrap, so the wrap row starts working while the link row is done.
-      return activate(finish(finish(sheet, "create"), "link"), "wrap", "working");
-    case "wrap":
-      return step.stage === "pay" ? activate(sheet, "wrap", "in-wallet") : { ...set(sheet, "wrap", { state: "confirming" }), active: "wrap" };
-    case "approve-permit2":
-      return activate(sheet, "wrap", "in-wallet");
-    case "done":
-      return { ...set(sheet, "wrap", { state: "done", hash: step.wrapTxHash }), active: null };
+      return activate(finish(sheet, "prepare"), "create", "in-wallet");
+    case "confirming":
+      return { ...set(sheet, "create", { state: "confirming", hash: step.hash ?? null }), active: "create" };
+    case "link-ready": {
+      const doneCreate = set(sheet, "create", { state: "done", hash: step.txHash });
+      return { ...set(doneCreate, "link", { state: "done", hash: step.txHash }), active: null };
+    }
   }
 }
 
-/** The wallet reported what it is doing for the active row. */
-export function applyWallet(sheet: Sheet, phase: WalletPhase, hash?: Hex): Sheet {
-  if (sheet.active === null) return sheet;
-  if (phase === "in-wallet") return set(sheet, sheet.active, { state: "in-wallet" });
-  if (phase === "confirming") return set(sheet, sheet.active, { state: "confirming" });
-  return set(sheet, sheet.active, { state: "confirming", hash: hash ?? null });
-}
-
-/** A wrap run on its own ends with the settlement's hash. */
-export function wrapDone(sheet: Sheet, hash: Hex): Sheet {
-  return { ...set(sheet, "wrap", { hash, state: "done" }), active: null };
-}
-
-/** The active row, if there is one, is where it stopped. */
 export function failSheet(sheet: Sheet): Sheet {
   return sheet.active === null ? sheet : { ...set(sheet, sheet.active, { state: "failed" }), active: null };
-}
-
-/** A wrap that is run again starts its row over. */
-export function restartWrap(sheet: Sheet): Sheet {
-  return { ...set(sheet, "wrap", { state: "working", hash: null }), active: "wrap" };
 }

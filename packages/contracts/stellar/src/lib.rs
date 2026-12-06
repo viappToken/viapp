@@ -365,11 +365,13 @@ impl GiftVault {
             .unwrap_or(false);
 
         if currently_listed == listed {
-            env.storage().persistent().extend_ttl(
-                &is_listed_key,
-                PERSISTENT_LIFETIME_THRESHOLD,
-                PERSISTENT_BUMP_AMOUNT,
-            );
+            if env.storage().persistent().has(&is_listed_key) {
+                env.storage().persistent().extend_ttl(
+                    &is_listed_key,
+                    PERSISTENT_LIFETIME_THRESHOLD,
+                    PERSISTENT_BUMP_AMOUNT,
+                );
+            }
             env.storage()
                 .instance()
                 .extend_ttl(INSTANCE_LIFETIME_THRESHOLD, INSTANCE_BUMP_AMOUNT);

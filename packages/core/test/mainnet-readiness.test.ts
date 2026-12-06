@@ -153,10 +153,10 @@ describe("ViApp Mainnet Readiness & bStocks Verification", () => {
       expect(bStockSellTx.operations[0]!.type).toBe("manageSellOffer");
     });
 
-    it("simulates mainnet AMM swaps across all 9 bStocks", () => {
-      const bStocks = ["AAPLB", "NVDAB", "TSLAB", "MSFTB", "AMZNB", "GOOGLB", "METAB", "SPYB", "QQQB"];
+    it("simulates mainnet AMM swaps across all 9 Stellar stocks", () => {
+      const stocks = ["AAPL", "NVDA", "TSLA", "MSFT", "AMZN", "GOOGL", "META", "SPY", "QQQ"];
 
-      for (const ticker of bStocks) {
+      for (const ticker of stocks) {
         const sim = simulateTrade({
           stockCode: ticker,
           counterAssetCode: "USDC",

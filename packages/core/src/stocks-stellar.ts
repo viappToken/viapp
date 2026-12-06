@@ -1,6 +1,6 @@
 import { Asset } from "@stellar/stellar-sdk";
 
-export type StockVenue = "bnb" | "stellar";
+export type PriceSource = "reflector_oracle" | "testnet_reference";
 
 export type StellarStock = {
   chain: "stellar";
@@ -13,6 +13,7 @@ export type StellarStock = {
   decimals: number;
   uiMultiplier: string;
   priceUsd: string | null;
+  priceSource: PriceSource;
   market: {
     open: boolean | null;
     reasonCode: string | null;
@@ -20,9 +21,6 @@ export type StellarStock = {
     nextOpenTime: number | null;
   };
   logoUrl: string | null;
-  venue?: StockVenue;
-  backingSymbol?: string;
-  backingContract?: string;
 };
 
 // ViApp dedicated Testnet tokenized stock issuer account (deployed & verified on Stellar Testnet)
@@ -30,10 +28,15 @@ export const STELLAR_TESTNET_ISSUER = "GAJZNVL4IOXRII77S22CHDW7E2UWICAMWLFMX22B3
 // Circle's canonical Testnet and Mainnet USDC issuers
 export const STELLAR_TESTNET_USDC_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 export const STELLAR_MAINNET_USDC_ISSUER = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN";
-export const STELLAR_MAINNET_ISSUER = "GAJZNVL4IOXRII77S22CHDW7E2UWICAMWLFMX22B3YW2PVBQ7RLNNNFN";
+// Canonical Circle Mainnet USDC SAC
+export const STELLAR_MAINNET_USDC_SAC = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
 
+/**
+ * 9 Testnet tokenized stock SACs + USDC + XLM.
+ * Prices on Testnet are explicitly tagged `priceSource: "testnet_reference"` so UI never
+ * misrepresents static Testnet reference prices as live exchange feeds.
+ */
 export const STELLAR_STOCKS_CATALOG: Omit<StellarStock, "contractId" | "address" | "symbol">[] = [
-  // --- 9 Core Tokenized Stocks Issued as Stellar Asset Contracts (SACs) ---
   {
     chain: "stellar",
     code: "AAPL",
@@ -42,11 +45,9 @@ export const STELLAR_STOCKS_CATALOG: Omit<StellarStock, "contractId" | "address"
     decimals: 7,
     uiMultiplier: "10000000",
     priceUsd: "228.50",
+    priceSource: "testnet_reference",
     market: { open: true, reasonCode: null, reasonMsg: null, nextOpenTime: null },
     logoUrl: null,
-    venue: "bnb",
-    backingSymbol: "AAPLB",
-    backingContract: "0x431a3BEE82E2ca41e49895CbECE5bB0F76A89b7A",
   },
   {
     chain: "stellar",
@@ -56,11 +57,9 @@ export const STELLAR_STOCKS_CATALOG: Omit<StellarStock, "contractId" | "address"
     decimals: 7,
     uiMultiplier: "10000000",
     priceUsd: "142.20",
+    priceSource: "testnet_reference",
     market: { open: true, reasonCode: null, reasonMsg: null, nextOpenTime: null },
     logoUrl: null,
-    venue: "bnb",
-    backingSymbol: "NVDAB",
-    backingContract: "0x02Fca66C1D1aFB4E2A7884261eB00F63598a7436",
   },
   {
     chain: "stellar",
@@ -70,11 +69,9 @@ export const STELLAR_STOCKS_CATALOG: Omit<StellarStock, "contractId" | "address"
     decimals: 7,
     uiMultiplier: "10000000",
     priceUsd: "248.80",
+    priceSource: "testnet_reference",
     market: { open: true, reasonCode: null, reasonMsg: null, nextOpenTime: null },
     logoUrl: null,
-    venue: "bnb",
-    backingSymbol: "TSLAB",
-    backingContract: "0x5b1910eAaD6450E50f816082Aa078C41F10C292f",
   },
   {
     chain: "stellar",
@@ -84,11 +81,9 @@ export const STELLAR_STOCKS_CATALOG: Omit<StellarStock, "contractId" | "address"
     decimals: 7,
     uiMultiplier: "10000000",
     priceUsd: "418.30",
+    priceSource: "testnet_reference",
     market: { open: true, reasonCode: null, reasonMsg: null, nextOpenTime: null },
     logoUrl: null,
-    venue: "bnb",
-    backingSymbol: "MSFTB",
-    backingContract: "0x80106cb3EAD06659A5ad19DF39D9b4733863B9b0",
   },
   {
     chain: "stellar",
@@ -98,11 +93,9 @@ export const STELLAR_STOCKS_CATALOG: Omit<StellarStock, "contractId" | "address"
     decimals: 7,
     uiMultiplier: "10000000",
     priceUsd: "186.40",
+    priceSource: "testnet_reference",
     market: { open: true, reasonCode: null, reasonMsg: null, nextOpenTime: null },
     logoUrl: null,
-    venue: "bnb",
-    backingSymbol: "AMZNB",
-    backingContract: "0x1a4b499833A79A09ad7Cf1D42D7DacF71e92eb00",
   },
   {
     chain: "stellar",
@@ -112,11 +105,9 @@ export const STELLAR_STOCKS_CATALOG: Omit<StellarStock, "contractId" | "address"
     decimals: 7,
     uiMultiplier: "10000000",
     priceUsd: "167.10",
+    priceSource: "testnet_reference",
     market: { open: true, reasonCode: null, reasonMsg: null, nextOpenTime: null },
     logoUrl: null,
-    venue: "bnb",
-    backingSymbol: "GOOGLB",
-    backingContract: "0x3F53De71c126BdaBAe20f9cD64848d317f6C3238",
   },
   {
     chain: "stellar",
@@ -126,11 +117,9 @@ export const STELLAR_STOCKS_CATALOG: Omit<StellarStock, "contractId" | "address"
     decimals: 7,
     uiMultiplier: "10000000",
     priceUsd: "589.60",
+    priceSource: "testnet_reference",
     market: { open: true, reasonCode: null, reasonMsg: null, nextOpenTime: null },
     logoUrl: null,
-    venue: "bnb",
-    backingSymbol: "METAB",
-    backingContract: "0x7425889FE94F9d693E8daefE88BCCed6AcFEf4c0",
   },
   {
     chain: "stellar",
@@ -140,11 +129,9 @@ export const STELLAR_STOCKS_CATALOG: Omit<StellarStock, "contractId" | "address"
     decimals: 7,
     uiMultiplier: "10000000",
     priceUsd: "572.30",
+    priceSource: "testnet_reference",
     market: { open: true, reasonCode: null, reasonMsg: null, nextOpenTime: null },
     logoUrl: null,
-    venue: "bnb",
-    backingSymbol: "SPYB",
-    backingContract: "0x7138b48df7D98D7e3cc221BfE7192D0a178182D8",
   },
   {
     chain: "stellar",
@@ -154,14 +141,10 @@ export const STELLAR_STOCKS_CATALOG: Omit<StellarStock, "contractId" | "address"
     decimals: 7,
     uiMultiplier: "10000000",
     priceUsd: "488.90",
+    priceSource: "testnet_reference",
     market: { open: true, reasonCode: null, reasonMsg: null, nextOpenTime: null },
     logoUrl: null,
-    venue: "bnb",
-    backingSymbol: "QQQB",
-    backingContract: "0x205812CdBed920aFf76C6580abD681a46D11efc7",
   },
-
-  // --- Settlement Currencies & Cash Equivalents on Stellar ---
   {
     chain: "stellar",
     code: "USDC",
@@ -170,33 +153,27 @@ export const STELLAR_STOCKS_CATALOG: Omit<StellarStock, "contractId" | "address"
     decimals: 7,
     uiMultiplier: "10000000",
     priceUsd: "1.00",
+    priceSource: "testnet_reference",
     market: { open: true, reasonCode: null, reasonMsg: null, nextOpenTime: null },
     logoUrl: null,
-    venue: "stellar",
   },
   {
     chain: "stellar",
     code: "XLM",
     name: "Stellar Lumens",
-    issuer: "", // Native asset
+    issuer: "",
     decimals: 7,
     uiMultiplier: "10000000",
     priceUsd: "0.10",
+    priceSource: "testnet_reference",
     market: { open: true, reasonCode: null, reasonMsg: null, nextOpenTime: null },
     logoUrl: null,
-    venue: "stellar",
   },
 ];
 
-export function getStellarStocks(networkPassphrase: string, venue?: StockVenue): StellarStock[] {
-  let stocks = STELLAR_STOCKS_CATALOG.filter(
-    (item) => item.code !== "USDC" && item.code !== "XLM",
-  );
-  if (venue) {
-    stocks = stocks.filter((item) => item.venue === venue);
-  }
-  return stocks.map((item) => {
-    const asset = item.code === "XLM" ? Asset.native() : new Asset(item.code, item.issuer);
+export function getStellarStocks(networkPassphrase: string): StellarStock[] {
+  return STELLAR_STOCKS_CATALOG.filter((item) => item.code !== "USDC" && item.code !== "XLM").map((item) => {
+    const asset = new Asset(item.code, item.issuer);
     let contractId = "";
     try {
       contractId = asset.contractId(networkPassphrase);
@@ -230,10 +207,6 @@ export function getAllStellarCatalogAssets(networkPassphrase: string): StellarSt
   });
 }
 
-export function getBscStocks(networkPassphrase: string): StellarStock[] {
-  return getStellarStocks(networkPassphrase, "bnb");
-}
-
 export function findStellarStock(code: string, networkPassphrase: string): StellarStock | undefined {
   if (!code || typeof code !== "string") return undefined;
   const raw = code.trim();
@@ -243,42 +216,11 @@ export function findStellarStock(code: string, networkPassphrase: string): Stell
   const normalized = strippedPair.toUpperCase();
   const allAssets = getAllStellarCatalogAssets(networkPassphrase);
 
-  const direct = allAssets.find(
+  return allAssets.find(
     (s) =>
       s.code.toUpperCase() === normalized ||
       s.symbol.toUpperCase() === normalized ||
       s.contractId.toUpperCase() === normalized ||
-      s.address.toUpperCase() === normalized ||
-      s.backingSymbol?.toUpperCase() === normalized,
+      s.address.toUpperCase() === normalized,
   );
-  if (direct) return direct;
-
-  const cleanAlnum = normalized.replace(/[^A-Z0-9]/g, "");
-  const alnumMatch = allAssets.find(
-    (s) =>
-      s.code.toUpperCase().replace(/[^A-Z0-9]/g, "") === cleanAlnum ||
-      s.backingSymbol?.toUpperCase().replace(/[^A-Z0-9]/g, "") === cleanAlnum,
-  );
-  if (alnumMatch) return alnumMatch;
-
-  if (/^B[A-Z0-9]+$/i.test(cleanAlnum)) {
-    const rest = cleanAlnum.slice(1);
-    const prefixMatch = allAssets.find(
-      (s) =>
-        s.code.toUpperCase() === rest ||
-        s.symbol.toUpperCase() === rest,
-    );
-    if (prefixMatch) return prefixMatch;
-  }
-
-  const base = cleanAlnum.replace(/B$/, "");
-  if (base.length > 0) {
-    const baseMatch = allAssets.find((s) => {
-      const sBase = s.code.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/B$/, "");
-      return sBase === base;
-    });
-    if (baseMatch) return baseMatch;
-  }
-
-  return undefined;
 }

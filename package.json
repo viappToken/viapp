@@ -11,12 +11,9 @@
   },
   "scripts": {
     "test": "npm test --workspaces --if-present",
-    "slice": "npm run slice --workspace=@viapp/core",
-    "prove": "npm run prove --workspace=@viapp/core",
+    "build:web": "npm run build --workspace=@viapp/web",
+    "typecheck:web": "npm run typecheck --workspace=@viapp/web",
     "community:check": "node scripts/community-check.js",
     "viapp": "npm run viapp --workspace=@viapp/agent --"
-  },
-  "dependencies": {
-    "viem": "^2.57.3"
   }
 }

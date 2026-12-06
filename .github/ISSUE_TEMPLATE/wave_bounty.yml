@@ -57,6 +57,6 @@ body:
           required: true
         - label: I will provide automated tests passing in CI
           required: true
-        - label: I agree to license my contribution under Apache-2.0
+        - label: I agree to license my contribution under the repository MIT License
           required: true
 

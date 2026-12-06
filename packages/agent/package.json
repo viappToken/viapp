@@ -1,19 +1,19 @@
 {
   "name": "@viapp/agent",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=22.0.0"
   },
   "scripts": {
-    "typecheck": "vitest run",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "viapp": "tsx src/cli.ts"
   },
   "dependencies": {
+    "@stellar/stellar-sdk": "^16.0.1",
     "@viapp/core": "*",
-    "viem": "2.57.3",
     "zod": "4.6.5"
   },
   "devDependencies": {

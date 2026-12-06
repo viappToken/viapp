@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import type { Address, Hex } from "viem";
 import type { GiftView } from "@viapp/core/src/client/claim.js";
 import { Grain } from "@/components/hero/Grain";
 import { VMark } from "@/components/hero/VMark";
@@ -29,7 +28,7 @@ export type SignInView =
   | {
       kind: "signedIn";
       who: string | null;
-      address: Address;
+      address: string;
       onSignOut: () => void;
       declared: boolean;
       onDeclared: (declared: boolean) => void;
@@ -41,9 +40,9 @@ export type View =
   | { screen: "loading" }
   | { screen: "invalid" }
   | { screen: "claimed" | "refunded" | "expired" | "paused"; gift: GiftView; worth: string | null }
-  | { screen: "ready"; gift: GiftView; worth: string | null; signIn: SignInView }
+  | { screen: "ready"; gift: GiftView; worth: string | null; note?: string | null; signIn: SignInView }
   | { screen: "opening"; gift: GiftView; worth: string | null }
-  | { screen: "opened"; gift: GiftView; worth: string | null; note: string | null; txHash: Hex; address: Address }
+  | { screen: "opened"; gift: GiftView; worth: string | null; note: string | null; txHash: string; address: string }
   | { screen: "error"; gift: GiftView | null; worth: string | null; message: string; started: boolean; onRetry: (() => void) | null };
 
 function sceneOf(view: View): SceneState | null {
@@ -88,9 +87,23 @@ export function ClaimView({ view }: { view: View }) {
   const scene = sceneOf(view);
   const gift = "gift" in view ? view.gift : null;
   const worth = "worth" in view ? view.worth : null;
+  const txHashShort = view.screen === "opened" ? shortAddress(view.txHash.replace(/^0x/, "")) : undefined;
+  const isOpened = view.screen === "opened";
   const certificate = useMemo(
-    () => (gift === null ? undefined : { figure: formatShares(gift.shares), holding: `SHARES OF ${displayName(gift.name).toUpperCase()}`, worth }),
-    [gift, worth],
+    () =>
+      gift === null
+        ? undefined
+        : {
+            figure: formatShares(gift.shares),
+            holding: `SHARES OF ${displayName(gift.name).toUpperCase()}`,
+            worth,
+            serial: gift.giftId.toString(),
+            venueLabel: "STELLAR SOROBAN",
+            contractShort: "CDG2MI...CBD4",
+            txHashShort,
+            downloadable: isOpened,
+          },
+    [gift, worth, txHashShort, isOpened],
   );
 
   return (

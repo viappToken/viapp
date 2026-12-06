@@ -1,59 +1,50 @@
+import {
+  Address,
+  Contract,
+  Keypair,
+  nativeToScVal,
+  rpc,
+  StrKey,
+  TransactionBuilder,
+} from "@stellar/stellar-sdk";
 import type { NextRequest } from "next/server";
-import { EnvError } from "@viapp/core/src/env.js";
-import { clientFromHeaders, json, MAX_BODY_BYTES, route, type ViappRequest, type ViappResponse, type ServerDeps } from "@viapp/core/src/http.js";
-import { handleStocks } from "@viapp/core/src/stocks.js";
-import { handleQuote } from "@viapp/core/src/quote.js";
 import { handleClaim } from "@viapp/core/src/claim.js";
 import { parseGiftId } from "@viapp/core/src/gift.js";
+import { handleQuote } from "@viapp/core/src/quote.js";
 import {
-  executeStellarCreateGift,
+  DEFAULT_STELLAR_RPC_URL,
   executeStellarRelayerClaim,
-  getTestnetOperatorKeypair,
+  prepareStellarCreateGiftTx,
   readStellarGift,
   readStellarVaultStats,
+  submitSignedStellarTx,
 } from "@viapp/core/src/stellar-rpc.js";
-import { BootError, createServerDeps } from "@viapp/core/src/server-deps.js";
+import { handleStocks } from "@viapp/core/src/stocks.js";
+import { DEFAULT_STELLAR_VAULT_CONTRACT_ID } from "@viapp/core/src/client/stellar.js";
+import { TESTNET_PASSPHRASE } from "@viapp/core/src/trade-stellar.js";
+import {
+  DEPLOYMENTS,
+  hexToBytes,
+  LandRegistryClient,
+  verifyDeedClaim,
+} from "@viapptoken/stellar-sdk";
+import { fetchEncryptedBlob, isValidCid, pinEncryptedBlob } from "@/lib/pinata";
 
 export const runtime = "nodejs";
-export const maxDuration = 150;
+export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
-const BOOT_RETRY_MS = 30_000;
-const PLATFORM = process.env.VERCEL === "1" ? "vercel" : "local";
-const LOCAL_SOCKET_IP = "127.0.0.1";
+const MAX_JSON_BYTES = 16 * 1024;
+const MAX_UPLOAD_JSON_BYTES = 7 * 1024 * 1024; // ~5 MB encrypted blob in base64
 
-type Boot = { deps: Promise<ServerDeps>; failedAt: number | null };
-let boot: Boot | null = null;
-
-function bootMessage(err: unknown): string {
-  if (err instanceof EnvError || err instanceof BootError) return err.message;
-  return err instanceof Error ? `${err.name} while building the server.` : "an unknown error while building the server.";
-}
-
-function startBoot(): Boot {
-  const attempt: Boot = { deps: createServerDeps(), failedAt: null };
-  attempt.deps.catch((err: unknown) => {
-    attempt.failedAt = Date.now();
-    console.error(`ViApp API optional EVM boot notice: ${bootMessage(err)}`);
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+    },
   });
-  return attempt;
-}
-
-async function serverDeps(): Promise<ServerDeps | null> {
-  if (boot === null || (boot.failedAt !== null && Date.now() - boot.failedAt >= BOOT_RETRY_MS)) boot = startBoot();
-  try {
-    return await boot.deps;
-  } catch {
-    return null;
-  }
-}
-
-function plainHeaders(headers: Headers): Record<string, string | undefined> {
-  const out = Object.create(null) as Record<string, string | undefined>;
-  headers.forEach((value, name) => {
-    out[name.toLowerCase()] = value;
-  });
-  return out;
 }
 
 function pathOf(url: string): string {
@@ -64,190 +55,420 @@ function pathOf(url: string): string {
   }
 }
 
-async function readCappedBody(request: NextRequest): Promise<string | null> {
+async function readCappedJson(request: NextRequest, maxBytes = MAX_JSON_BYTES): Promise<unknown | null> {
   if (request.body === null) return null;
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
   try {
-    while (size <= MAX_BODY_BYTES) {
+    while (size <= maxBytes) {
       const { done, value } = await reader.read();
       if (done) break;
-      const part = value.subarray(0, MAX_BODY_BYTES + 1 - size);
+      const part = value.subarray(0, maxBytes + 1 - size);
       chunks.push(part);
       size += part.byteLength;
     }
   } finally {
     reader.cancel().catch(() => undefined);
   }
-  return size === 0 ? null : Buffer.concat(chunks, size).toString("utf8");
+  if (size === 0 || size > maxBytes) return null;
+  try {
+    return JSON.parse(Buffer.concat(chunks, size).toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function eligibilityFromHeaders(headers: Headers) {
+  const country = headers.get("x-vercel-ip-country") ?? process.env.VIAPP_DEV_COUNTRY ?? "DE";
+  const region = headers.get("x-vercel-ip-country-region") ?? null;
+  return { country, region };
+}
+
+function getLandRegistryClient(): LandRegistryClient | null {
+  const contractId =
+    process.env.STELLAR_LAND_REGISTRY_CONTRACT_ID ||
+    DEPLOYMENTS.testnet.landRegistry ||
+    DEPLOYMENTS.mainnet.landRegistry;
+  if (!contractId || !StrKey.isValidContract(contractId)) return null;
+  return new LandRegistryClient({
+    contractId,
+    rpcUrl: process.env.STELLAR_RPC_URL ?? DEFAULT_STELLAR_RPC_URL,
+    networkPassphrase: process.env.STELLAR_NETWORK_PASSPHRASE ?? TESTNET_PASSPHRASE,
+  });
 }
 
 async function handle(request: NextRequest): Promise<Response> {
-  let answer: ViappResponse;
   try {
     const path = pathOf(request.url);
+    const passphrase = process.env.STELLAR_NETWORK_PASSPHRASE ?? TESTNET_PASSPHRASE;
+    const rpcUrl = process.env.STELLAR_RPC_URL ?? DEFAULT_STELLAR_RPC_URL;
 
-    // 1. Live Stellar stocks catalog
-    if (path === "/api/stocks" && !request.url.includes("chain=bnb")) {
-      const res = await handleStocks({ chain: "stellar" });
-      answer = json(res.status, res.body);
-      return new Response(answer.body, { status: answer.status, headers: answer.headers });
+    // 1. Health check
+    if (path === "/api/health" && request.method === "GET") {
+      const registry = getLandRegistryClient();
+      const relayerConfigured = Boolean(
+        (process.env.OPENZEPPELIN_RELAYER_URL && process.env.OPENZEPPELIN_RELAYER_API_KEY) ||
+          process.env.STELLAR_RELAYER_SECRET,
+      );
+      return jsonResponse(200, {
+        ok: true,
+        network: passphrase.startsWith("Public") ? "mainnet" : "testnet",
+        rpcUrl,
+        vaultContractId: process.env.STELLAR_VAULT_CONTRACT_ID ?? DEFAULT_STELLAR_VAULT_CONTRACT_ID,
+        landRegistryContractId: registry?.contractId ?? null,
+        relayerConfigured,
+        pinataConfigured: Boolean(process.env.PINATA_JWT),
+      });
     }
 
-    // 2. Live Stellar Soroban GiftVault statistics (nextGiftId, made, opened, waiting, latest)
+    // 2. Encrypted document upload (Pinata IPFS, ciphertext only)
+    if (path === "/api/documents/upload" && request.method === "POST") {
+      const body = (await readCappedJson(request, MAX_UPLOAD_JSON_BYTES)) as {
+        ciphertextBase64?: unknown;
+        filename?: unknown;
+      } | null;
+      if (!body || typeof body.ciphertextBase64 !== "string" || body.ciphertextBase64.length === 0) {
+        return jsonResponse(400, { ok: false, error: "bad_ciphertext" });
+      }
+      const ciphertext = new Uint8Array(Buffer.from(body.ciphertextBase64, "base64"));
+      if (ciphertext.byteLength < 30 || ciphertext.byteLength > 5 * 1024 * 1024) {
+        return jsonResponse(400, { ok: false, error: "invalid_size" });
+      }
+      const filename =
+        typeof body.filename === "string" && /^[a-zA-Z0-9._-]{1,64}$/.test(body.filename)
+          ? body.filename
+          : "viapp-deed.enc";
+      try {
+        const pinned = await pinEncryptedBlob(ciphertext, filename);
+        return jsonResponse(200, { ok: true, cid: pinned.cid, size: pinned.size });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "upload_failed";
+        return jsonResponse(msg === "pinata_not_configured" ? 503 : 502, { ok: false, error: msg });
+      }
+    }
+
+    // 3. Encrypted document fetch proxy (ciphertext only)
+    if (path.startsWith("/api/documents/") && request.method === "GET") {
+      const cid = path.slice("/api/documents/".length);
+      if (!isValidCid(cid)) return jsonResponse(400, { ok: false, error: "bad_cid" });
+      try {
+        const bytes = await fetchEncryptedBlob(cid);
+        return new Response(bytes as BodyInit, {
+          status: 200,
+          headers: {
+            "content-type": "application/octet-stream",
+            "cache-control": "public, max-age=31536000, immutable",
+          },
+        });
+      } catch {
+        return jsonResponse(502, { ok: false, error: "document_unavailable" });
+      }
+    }
+
+    // 4. Land Deeds Registry APIs
+    if (path === "/api/deeds" && request.method === "GET") {
+      const registry = getLandRegistryClient();
+      if (!registry) return jsonResponse(503, { ok: false, error: "registry_not_configured" });
+      try {
+        const nextId = await registry.nextDeedId();
+        const total = Math.max(0, Number(nextId) - 1);
+        const start = Math.max(1, total - 19);
+        const ids: bigint[] = [];
+        for (let i = total; i >= start; i--) ids.push(BigInt(i));
+        const deeds = (await Promise.all(ids.map((id) => registry.getDeed(id).catch(() => null)))).filter(Boolean);
+        return jsonResponse(200, { ok: true, contractId: registry.contractId, total, deeds });
+      } catch {
+        return jsonResponse(502, { ok: false, error: "chain_unavailable" });
+      }
+    }
+
+    if (path.startsWith("/api/deeds/grant/") && request.method === "GET") {
+      const registry = getLandRegistryClient();
+      if (!registry) return jsonResponse(503, { ok: false, error: "registry_not_configured" });
+      const idText = path.slice("/api/deeds/grant/".length);
+      if (!/^[1-9][0-9]{0,19}$/.test(idText)) return jsonResponse(400, { ok: false, error: "bad_grant_id" });
+      try {
+        const grant = await registry.getGrant(BigInt(idText));
+        if (!grant) return jsonResponse(404, { ok: false, error: "not_found" });
+        const deed = await registry.getDeed(BigInt(grant.deedId));
+        if (!deed) return jsonResponse(404, { ok: false, error: "deed_not_found" });
+        return jsonResponse(200, { ok: true, grant, deed });
+      } catch {
+        return jsonResponse(502, { ok: false, error: "chain_unavailable" });
+      }
+    }
+
+    if (path === "/api/deeds/prepare-register" && request.method === "POST") {
+      const registry = getLandRegistryClient();
+      if (!registry) return jsonResponse(503, { ok: false, error: "registry_not_configured" });
+      const b = (await readCappedJson(request)) as Record<string, unknown> | null;
+      if (!b) return jsonResponse(400, { ok: false, error: "bad_json" });
+      try {
+        const unsignedXdr = await registry.prepareRegisterDeed({
+          owner: String(b.owner ?? ""),
+          parcelHashHex: String(b.parcelHashHex ?? ""),
+          docHashHex: String(b.docHashHex ?? ""),
+          encryptedCid: String(b.encryptedCid ?? ""),
+          jurisdiction: String(b.jurisdiction ?? ""),
+          parcelRef: String(b.parcelRef ?? ""),
+          areaSqm: BigInt(String(b.areaSqm ?? "0")),
+          sacToken: b.sacToken ? String(b.sacToken) : null,
+        });
+        return jsonResponse(200, { ok: true, unsignedXdr, networkPassphrase: registry.networkPassphrase });
+      } catch {
+        return jsonResponse(400, { ok: false, error: "simulation_failed" });
+      }
+    }
+
+    if (path === "/api/deeds/prepare-attest" && request.method === "POST") {
+      const registry = getLandRegistryClient();
+      if (!registry) return jsonResponse(503, { ok: false, error: "registry_not_configured" });
+      const b = (await readCappedJson(request)) as Record<string, unknown> | null;
+      if (!b) return jsonResponse(400, { ok: false, error: "bad_json" });
+      try {
+        const unsignedXdr = await registry.prepareAttestDeed(String(b.notary ?? ""), BigInt(String(b.deedId ?? "0")));
+        return jsonResponse(200, { ok: true, unsignedXdr, networkPassphrase: registry.networkPassphrase });
+      } catch {
+        return jsonResponse(400, { ok: false, error: "simulation_failed" });
+      }
+    }
+
+    if (path === "/api/deeds/prepare-copy" && request.method === "POST") {
+      const registry = getLandRegistryClient();
+      if (!registry) return jsonResponse(503, { ok: false, error: "registry_not_configured" });
+      const b = (await readCappedJson(request)) as Record<string, unknown> | null;
+      if (!b) return jsonResponse(400, { ok: false, error: "bad_json" });
+      try {
+        const days = Math.max(1, Math.min(90, Number(b.expiryDays ?? 30)));
+        const expirySec = BigInt(Math.floor(Date.now() / 1000) + days * 86400);
+        const unsignedXdr = await registry.prepareIssueCertifiedCopy({
+          issuer: String(b.issuer ?? ""),
+          deedId: BigInt(String(b.deedId ?? "0")),
+          grantKind: b.grantKind === "TitleTransfer" ? "TitleTransfer" : "CertifiedCopy",
+          claimKeyPublic: String(b.claimKeyPublic ?? ""),
+          expirySec,
+          sealedDocKeyHex: String(b.sealedDocKeyHex ?? ""),
+          sealedNoteHex: String(b.sealedNoteHex ?? ""),
+          keyProofHex: String(b.keyProofHex ?? ""),
+        });
+        return jsonResponse(200, { ok: true, unsignedXdr, networkPassphrase: registry.networkPassphrase });
+      } catch {
+        return jsonResponse(400, { ok: false, error: "simulation_failed" });
+      }
+    }
+
+    if (path === "/api/deeds/submit" && request.method === "POST") {
+      const registry = getLandRegistryClient();
+      if (!registry) return jsonResponse(503, { ok: false, error: "registry_not_configured" });
+      const b = (await readCappedJson(request)) as { signedXdr?: unknown } | null;
+      if (!b || typeof b.signedXdr !== "string") return jsonResponse(400, { ok: false, error: "bad_json" });
+      try {
+        const res = await registry.submitSignedTx(b.signedXdr);
+        return jsonResponse(200, { ok: true, txHash: res.txHash, returnValue: res.returnValue?.toString() });
+      } catch {
+        return jsonResponse(400, { ok: false, error: "submit_failed" });
+      }
+    }
+
+    if (path === "/api/deeds/verify" && request.method === "POST") {
+      const registry = getLandRegistryClient();
+      if (!registry) return jsonResponse(503, { ok: false, error: "registry_not_configured" });
+      const b = (await readCappedJson(request)) as { deedId?: unknown; docHashHex?: unknown } | null;
+      if (!b || !/^[1-9][0-9]{0,19}$/.test(String(b.deedId ?? "")) || typeof b.docHashHex !== "string") {
+        return jsonResponse(400, { ok: false, error: "bad_request" });
+      }
+      try {
+        const deed = await registry.getDeed(BigInt(String(b.deedId)));
+        if (!deed) return jsonResponse(404, { ok: false, error: "deed_not_found" });
+        const verification = await registry.verifyDocumentHash(BigInt(String(b.deedId)), b.docHashHex);
+        return jsonResponse(200, { ok: true, deed, verification });
+      } catch {
+        return jsonResponse(502, { ok: false, error: "chain_unavailable" });
+      }
+    }
+
+    if (path === "/api/deeds/claim" && request.method === "POST") {
+      const registry = getLandRegistryClient();
+      if (!registry) return jsonResponse(503, { ok: false, error: "registry_not_configured" });
+      const relayerSecret = process.env.STELLAR_RELAYER_SECRET;
+      if (!relayerSecret || !StrKey.isValidEd25519SecretSeed(relayerSecret)) {
+        return jsonResponse(503, { ok: false, error: "relayer_not_configured" });
+      }
+      const b = (await readCappedJson(request)) as {
+        grantId?: unknown;
+        recipient?: unknown;
+        signature?: unknown;
+      } | null;
+      if (!b) return jsonResponse(400, { ok: false, error: "bad_json" });
+      const grantIdStr = String(b.grantId ?? "");
+      const recipient = String(b.recipient ?? "");
+      const signature = String(b.signature ?? "").replace(/^0x/, "");
+      if (
+        !/^[1-9][0-9]{0,19}$/.test(grantIdStr) ||
+        (!StrKey.isValidEd25519PublicKey(recipient) && !StrKey.isValidContract(recipient)) ||
+        !/^[0-9a-fA-F]{128}$/.test(signature)
+      ) {
+        return jsonResponse(400, { ok: false, error: "bad_request" });
+      }
+      try {
+        const grant = await registry.getGrant(BigInt(grantIdStr));
+        if (!grant || grant.state !== "Open") return jsonResponse(409, { ok: false, error: "grant_not_open" });
+        const valid = await verifyDeedClaim(
+          grant.claimKey,
+          registry.contractId,
+          registry.networkPassphrase,
+          BigInt(grantIdStr),
+          recipient,
+          signature,
+        );
+        if (!valid) return jsonResponse(400, { ok: false, error: "bad_signature" });
+
+        const server = new rpc.Server(rpcUrl, { allowHttp: rpcUrl.startsWith("http://") });
+        const relayerKp = Keypair.fromSecret(relayerSecret);
+        const relayerAcct = await server.getAccount(relayerKp.publicKey());
+        const contract = new Contract(registry.contractId);
+        const rawTx = new TransactionBuilder(relayerAcct, {
+          fee: "100000",
+          networkPassphrase: registry.networkPassphrase,
+        })
+          .addOperation(
+            contract.call(
+              "claim_certified_copy",
+              nativeToScVal(BigInt(grantIdStr), { type: "u64" }),
+              nativeToScVal(new Address(recipient), { type: "address" }),
+              nativeToScVal(Buffer.from(hexToBytes(signature)), { type: "bytes" }),
+            ),
+          )
+          .setTimeout(30)
+          .build();
+        const prepared = await server.prepareTransaction(rawTx);
+        prepared.sign(relayerKp);
+        const sent = await server.sendTransaction(prepared);
+        if (sent.status === "ERROR") return jsonResponse(409, { ok: false, error: "claim_refused" });
+        const poll = await server.pollTransaction(sent.hash, { attempts: 25 });
+        if (poll.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
+          return jsonResponse(409, { ok: false, error: "claim_refused" });
+        }
+        return jsonResponse(200, { ok: true, txHash: sent.hash });
+      } catch {
+        return jsonResponse(502, { ok: false, error: "relayer_unavailable" });
+      }
+    }
+
+    if (path.startsWith("/api/deeds/") && request.method === "GET") {
+      const registry = getLandRegistryClient();
+      if (!registry) return jsonResponse(503, { ok: false, error: "registry_not_configured" });
+      const idText = path.slice("/api/deeds/".length);
+      if (!/^[1-9][0-9]{0,19}$/.test(idText)) return jsonResponse(400, { ok: false, error: "bad_deed_id" });
+      try {
+        const deed = await registry.getDeed(BigInt(idText));
+        if (!deed) return jsonResponse(404, { ok: false, error: "not_found" });
+        return jsonResponse(200, { ok: true, deed });
+      } catch {
+        return jsonResponse(502, { ok: false, error: "chain_unavailable" });
+      }
+    }
+
+    // 5. Existing Stellar GiftVault APIs
+    if (path === "/api/stocks" && request.method === "GET") {
+      const res = await handleStocks();
+      return jsonResponse(res.status, res.body);
+    }
+
     if (path === "/api/stats" && request.method === "GET") {
       try {
         const stats = await readStellarVaultStats();
-        answer = json(200, { ok: true, ...stats });
+        const registry = getLandRegistryClient();
+        let deedsRegistered = 0;
+        let copiesIssued = 0;
+        if (registry) {
+          deedsRegistered = Math.max(0, Number(await registry.nextDeedId()) - 1);
+          copiesIssued = Math.max(0, Number(await registry.nextGrantId()) - 1);
+        }
+        return jsonResponse(200, { ok: true, ...stats, deedsRegistered, copiesIssued });
       } catch {
-        answer = json(502, { ok: false, error: "chain_unavailable" });
+        return jsonResponse(502, { ok: false, error: "chain_unavailable" });
       }
-      return new Response(answer.body, { status: answer.status, headers: answer.headers });
     }
 
-    // 3. Live Stellar Soroban Gift status read (GET /api/gift/:id)
-    if (path.startsWith("/api/gift/") && request.method === "GET" && !request.url.includes("chain=bnb")) {
+    if (path.startsWith("/api/gift/") && request.method === "GET") {
       const idText = path.slice("/api/gift/".length);
       let giftId: bigint;
       try {
         giftId = parseGiftId(idText);
       } catch {
-        answer = json(400, { ok: false, error: "bad_gift_id" });
-        return new Response(answer.body, { status: answer.status, headers: answer.headers });
+        return jsonResponse(400, { ok: false, error: "bad_gift_id" });
       }
       try {
         const gift = await readStellarGift(giftId);
-        if (!gift) {
-          answer = json(404, { ok: false, error: "not_found" });
-        } else {
-          answer = json(200, gift);
-        }
+        if (!gift) return jsonResponse(404, { ok: false, error: "not_found" });
+        return jsonResponse(200, gift);
       } catch {
-        answer = json(502, { ok: false, error: "chain_unavailable" });
+        return jsonResponse(502, { ok: false, error: "chain_unavailable" });
       }
-      return new Response(answer.body, { status: answer.status, headers: answer.headers });
     }
 
-    const headers = plainHeaders(request.headers);
-    const place = clientFromHeaders(headers, PLATFORM, { socketIp: LOCAL_SOCKET_IP, devCountry: process.env.VIAPP_DEV_COUNTRY ?? "DE" });
-    const rawBody = await readCappedBody(request);
+    const place = eligibilityFromHeaders(request.headers);
 
-    // 4. Stellar or Unified Quote (POST /api/quote)
     if (path === "/api/quote" && request.method === "POST") {
-      let parsedBody: unknown = null;
-      try {
-        parsedBody = rawBody ? JSON.parse(rawBody) : null;
-      } catch {
-        answer = json(400, { ok: false, error: "bad_json" });
-        return new Response(answer.body, { status: answer.status, headers: answer.headers });
-      }
-
-      const deps = await serverDeps();
-      const res = await handleQuote(
-        {
-          api: deps?.api,
-          client: deps?.client,
-          vault: deps?.vault,
-          devAllowUnknownCountry: true,
-          stellarPassphrase: process.env.STELLAR_NETWORK_PASSPHRASE ?? "Test SDF Network ; September 2015",
-        },
-        parsedBody,
-        place,
-      );
-
-      if (res.status === 200 || (res.status === 400 && res.body.error !== "not_listed")) {
-        answer = json(res.status, res.body);
-        return new Response(answer.body, { status: answer.status, headers: answer.headers });
-      }
-      if (deps === null) {
-        answer = json(503, { ok: false, error: "server_not_configured" });
-        return new Response(answer.body, { status: answer.status, headers: answer.headers });
-      }
-      answer = json(res.status, res.body);
-      return new Response(answer.body, { status: answer.status, headers: answer.headers });
+      const parsedBody = await readCappedJson(request);
+      if (parsedBody === null) return jsonResponse(400, { ok: false, error: "bad_json" });
+      const res = await handleQuote({ devAllowUnknownCountry: true, stellarPassphrase: passphrase }, parsedBody, place);
+      return jsonResponse(res.status, res.body);
     }
 
-    // 5. Stellar On-Chain Gift Creation (POST /api/gift/create)
-    if (path === "/api/gift/create" && request.method === "POST") {
-      let parsedBody: any = null;
+    if (path === "/api/gift/prepare" && request.method === "POST") {
+      const parsedBody = (await readCappedJson(request)) as Record<string, unknown> | null;
+      if (!parsedBody || typeof parsedBody !== "object") return jsonResponse(400, { ok: false, error: "bad_json" });
       try {
-        parsedBody = rawBody ? JSON.parse(rawBody) : null;
-      } catch {
-        answer = json(400, { ok: false, error: "bad_json" });
-        return new Response(answer.body, { status: answer.status, headers: answer.headers });
-      }
-      if (!parsedBody || typeof parsedBody !== "object") {
-        answer = json(400, { ok: false, error: "bad_json" });
-        return new Response(answer.body, { status: answer.status, headers: answer.headers });
-      }
-      try {
-        const res = await executeStellarCreateGift({
-          symbol: String(parsedBody.symbol ?? "NVDA"),
-          amountRaw: BigInt(parsedBody.amountRaw ?? "1000000"),
+        const res = await prepareStellarCreateGiftTx({
+          sender: String(parsedBody.sender ?? ""),
+          symbol: String(parsedBody.symbol ?? ""),
+          amountRaw: BigInt(String(parsedBody.amountRaw ?? "0")),
           claimKeyAddress: String(parsedBody.claimKeyAddress ?? ""),
           keyProofHex: String(parsedBody.keyProofHex ?? ""),
           sealedNoteHex: String(parsedBody.sealedNoteHex ?? "0x"),
           expiryDays: Number(parsedBody.expiryDays ?? 30),
         });
-        answer = json(res.ok ? 200 : 400, res);
+        return jsonResponse(res.ok ? 200 : 400, res);
       } catch {
-        answer = json(502, { ok: false, error: "chain_failed" });
+        return jsonResponse(502, { ok: false, error: "simulation_failed" });
       }
-      return new Response(answer.body, { status: answer.status, headers: answer.headers });
     }
 
-    // 6. Stellar Gasless Relayer Claim (POST /api/claim)
+    if (path === "/api/gift/submit" && request.method === "POST") {
+      const parsedBody = (await readCappedJson(request)) as Record<string, unknown> | null;
+      if (!parsedBody || typeof parsedBody.signedXdr !== "string") {
+        return jsonResponse(400, { ok: false, error: "bad_json" });
+      }
+      const res = await submitSignedStellarTx({ signedXdr: parsedBody.signedXdr });
+      return jsonResponse(res.ok ? 200 : 400, res);
+    }
+
     if (path === "/api/claim" && request.method === "POST") {
-      let parsedBody: any = null;
-      try {
-        parsedBody = rawBody ? JSON.parse(rawBody) : null;
-      } catch {
-        answer = json(400, { ok: false, error: "bad_json" });
-        return new Response(answer.body, { status: answer.status, headers: answer.headers });
-      }
+      const parsedBody = await readCappedJson(request);
+      if (parsedBody === null) return jsonResponse(400, { ok: false, error: "bad_json" });
 
-      if (
-        parsedBody &&
-        typeof parsedBody === "object" &&
-        (parsedBody.chain === "stellar" ||
-          (typeof parsedBody.recipient === "string" && parsedBody.recipient.startsWith("G")))
-      ) {
-        const check = await handleClaim(
-          { devAllowUnknownCountry: true } as any,
-          parsedBody,
-          place,
-        );
-        if (check.status !== 200 || !check.body.ok) {
-          answer = json(check.status, check.body);
-          return new Response(answer.body, { status: answer.status, headers: answer.headers });
-        }
-        const liveClaim = await executeStellarRelayerClaim({
-          giftId: BigInt(parsedBody.giftId),
-          recipient: String(parsedBody.recipient),
-          signature: String(parsedBody.signature),
-          relayerSecret: getTestnetOperatorKeypair().secret(),
-        });
-        if (!liveClaim.ok) {
-          answer = json(409, { ok: false, error: liveClaim.error });
-          return new Response(answer.body, { status: answer.status, headers: answer.headers });
-        }
-        answer = json(200, { ok: true, txHash: liveClaim.txHash, reused: false });
-        return new Response(answer.body, { status: answer.status, headers: answer.headers });
+      const check = await handleClaim({ devAllowUnknownCountry: true }, parsedBody, place);
+      if (check.status !== 200 || !check.body.ok) return jsonResponse(check.status, check.body);
+
+      const liveClaim = await executeStellarRelayerClaim({
+        giftId: BigInt(check.body.giftId),
+        recipient: check.body.recipient,
+        signature: check.body.signature,
+      });
+      if (!liveClaim.ok) {
+        const status = liveClaim.error === "relayer_not_configured" ? 503 : 409;
+        return jsonResponse(status, { ok: false, error: liveClaim.error });
       }
+      return jsonResponse(200, { ok: true, txHash: liveClaim.txHash, reused: false });
     }
 
-    const deps = await serverDeps();
-    if (deps === null) {
-      answer = json(503, { ok: false, error: "server_not_configured" });
-    } else {
-      const viappRequest: ViappRequest = { method: request.method, path, headers, body: rawBody, ...place };
-      answer = await route(deps, viappRequest);
-    }
+    return jsonResponse(404, { ok: false, error: "not_found" });
   } catch {
-    answer = json(500, { ok: false, error: "internal" });
+    return jsonResponse(500, { ok: false, error: "internal" });
   }
-  return new Response(answer.body, { status: answer.status, headers: answer.headers });
 }
 
 export const GET = handle;

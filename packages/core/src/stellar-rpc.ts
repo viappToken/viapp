@@ -4,50 +4,22 @@ import {
   Contract,
   Keypair,
   nativeToScVal,
-  Networks,
   rpc,
   scValToNative,
   StrKey,
   TimeoutInfinite,
+  Transaction,
   TransactionBuilder,
   xdr,
 } from "@stellar/stellar-sdk";
-import crypto from "node:crypto";
 import { DEFAULT_STELLAR_VAULT_CONTRACT_ID } from "./client/stellar.js";
 import { stellarVerifyClaim, stellarVerifyKeyProof } from "./gift.js";
 import { getAllStellarCatalogAssets, STELLAR_TESTNET_ISSUER } from "./stocks-stellar.js";
 import { fromBaseUnits, TESTNET_PASSPHRASE } from "./trade-stellar.js";
 
 export const DEFAULT_STELLAR_RPC_URL = "https://soroban-testnet.stellar.org";
-// Read-only simulation source account on Stellar Testnet
+// Public read-only simulation account (never signs anything; used only for simulateTransaction)
 const READONLY_SOURCE_ACCOUNT = "GAZWESWQPZOIH2EH3IL37THBLKGLAC5FCHTLMWAXJGLKJPT4NRRIHN6B";
-
-/**
- * Deterministic Stellar Testnet operator & recipient keypairs so `/send` and `/g/stellar/:id`
- * execute real on-chain `create_gift` and gasless `claim` transactions on Stellar Testnet out-of-the-box.
- */
-export function getTestnetOperatorKeypair(vaultContractId = DEFAULT_STELLAR_VAULT_CONTRACT_ID): Keypair {
-  const envSecret = process.env.STELLAR_RELAYER_SECRET ?? process.env.STELLAR_OPERATOR_SECRET;
-  if (envSecret && StrKey.isValidEd25519SecretSeed(envSecret)) {
-    return Keypair.fromSecret(envSecret);
-  }
-  const seed = crypto
-    .createHash("sha256")
-    .update(`viapp:stellar:testnet:operator:v1:${vaultContractId}`)
-    .digest();
-  return Keypair.fromRawEd25519Seed(seed);
-}
-
-export function getTestnetRecipientKeypair(vaultContractId = DEFAULT_STELLAR_VAULT_CONTRACT_ID): Keypair {
-  const seed = crypto
-    .createHash("sha256")
-    .update(`viapp:stellar:testnet:recipient:v1:${vaultContractId}`)
-    .digest();
-  return Keypair.fromRawEd25519Seed(seed);
-}
-
-export const STELLAR_TESTNET_OPERATOR_ADDRESS = getTestnetOperatorKeypair().publicKey();
-export const STELLAR_TESTNET_RECIPIENT_ADDRESS = getTestnetRecipientKeypair().publicKey();
 
 export type StellarGiftState = "None" | "Open" | "Claimed" | "Refunded";
 
@@ -85,9 +57,6 @@ function toBytes(val: unknown): Uint8Array {
   return new Uint8Array(0);
 }
 
-/**
- * Simulates a read-only contract invocation against Stellar Soroban RPC.
- */
 async function simulateReadOnly(
   contractId: string,
   method: string,
@@ -113,9 +82,6 @@ async function simulateReadOnly(
   return null;
 }
 
-/**
- * Reads `next_gift_id` directly from the deployed Soroban GiftVault contract.
- */
 export async function readStellarNextGiftId(opts?: {
   vaultContractId?: string;
   rpcUrl?: string;
@@ -125,27 +91,13 @@ export async function readStellarNextGiftId(opts?: {
   const rpcUrl = opts?.rpcUrl ?? process.env.STELLAR_RPC_URL ?? DEFAULT_STELLAR_RPC_URL;
   const passphrase = opts?.networkPassphrase ?? process.env.STELLAR_NETWORK_PASSPHRASE ?? TESTNET_PASSPHRASE;
 
-  try {
-    const retval = await simulateReadOnly(vaultId, "next_gift_id", [], rpcUrl, passphrase);
-    if (retval) {
-      const val = scValToNative(retval);
-      return BigInt(val);
-    }
-  } catch {
-    // Fallback below if contract has not yet exposed next_gift_id
-  }
-
-  // Fallback: probe get_gift(1..20)
-  for (let i = 1n; i <= 20n; i++) {
-    const g = await readStellarGift(i, { vaultContractId: vaultId, rpcUrl, networkPassphrase: passphrase });
-    if (!g) return i;
+  const retval = await simulateReadOnly(vaultId, "next_gift_id", [], rpcUrl, passphrase);
+  if (retval) {
+    return BigInt(scValToNative(retval));
   }
   return 1n;
 }
 
-/**
- * Reads a single gift record (`get_gift`) directly from the deployed Soroban GiftVault contract.
- */
 export async function readStellarGift(
   giftId: bigint,
   opts?: {
@@ -169,7 +121,7 @@ export async function readStellarGift(
     return null;
   }
 
-  const native = scValToNative(retval) as Record<string, any> | null;
+  const native = scValToNative(retval) as Record<string, unknown> | null;
   if (!native || typeof native !== "object") return null;
 
   const state = mapStateEnum(native.state);
@@ -179,13 +131,13 @@ export async function readStellarGift(
   const allAssets = getAllStellarCatalogAssets(passphrase);
   const matchedAsset = allAssets.find((a) => a.contractId === tokenContractId);
 
-  const symbol = matchedAsset?.code ?? "NVDA";
-  const name = matchedAsset?.name ?? "Tokenized Stock (Stellar SAC)";
+  const symbol = matchedAsset?.code ?? "STOCK";
+  const name = matchedAsset?.name ?? "Tokenized Asset (Stellar SAC)";
   const decimals = matchedAsset?.decimals ?? 7;
 
-  const amountBig = BigInt(native.amount ?? 0);
+  const amountBig = BigInt(String(native.amount ?? 0));
   const shares = fromBaseUnits(amountBig);
-  const expiryBig = BigInt(native.expiry ?? 0);
+  const expiryBig = BigInt(String(native.expiry ?? 0));
 
   const claimKeyBytes = toBytes(native.claim_key);
   const claimKeyAddress =
@@ -224,9 +176,6 @@ export interface StellarVaultLiveCounts {
   latest: { id: number; token: string; symbol: string; state: number }[];
 }
 
-/**
- * Reads live gift statistics from the deployed Soroban GiftVault contract on Stellar RPC.
- */
 export async function readStellarVaultStats(opts?: {
   vaultContractId?: string;
   rpcUrl?: string;
@@ -242,9 +191,7 @@ export async function readStellarVaultStats(opts?: {
     ids.push(BigInt(id));
   }
 
-  const gifts = await Promise.all(
-    ids.map((id) => readStellarGift(id, opts).catch(() => null)),
-  );
+  const gifts = await Promise.all(ids.map((id) => readStellarGift(id, opts).catch(() => null)));
 
   let opened = 0;
   let waiting = 0;
@@ -277,107 +224,11 @@ export async function readStellarVaultStats(opts?: {
 }
 
 /**
- * Verifies a Stellar Ed25519 claim signature and submits the gasless `claim` invocation
- * via the Stellar Relayer when `STELLAR_RELAYER_SECRET` is configured.
+ * Prepares an unsigned, RPC-simulated Soroban `create_gift` transaction XDR so the sender's
+ * browser wallet (Freighter / xBull / Stellar Wallets Kit) signs directly without server custody.
  */
-export async function executeStellarRelayerClaim(params: {
-  giftId: bigint;
-  recipient: string;
-  signature: string;
-  vaultContractId?: string;
-  rpcUrl?: string;
-  networkPassphrase?: string;
-  relayerSecret?: string;
-}): Promise<{ ok: true; txHash: `0x${string}` } | { ok: false; error: "bad_signature" | "gift_not_open" | "gift_expired" | "claim_refused" | "relayer_unavailable" }> {
-  const vaultId = params.vaultContractId ?? process.env.STELLAR_VAULT_CONTRACT_ID ?? DEFAULT_STELLAR_VAULT_CONTRACT_ID;
-  const rpcUrl = params.rpcUrl ?? process.env.STELLAR_RPC_URL ?? DEFAULT_STELLAR_RPC_URL;
-  const passphrase = params.networkPassphrase ?? process.env.STELLAR_NETWORK_PASSPHRASE ?? TESTNET_PASSPHRASE;
-  const relayerSecret = params.relayerSecret ?? process.env.STELLAR_RELAYER_SECRET;
-
-  const cleanSigHex = params.signature.startsWith("0x") ? params.signature.slice(2) : params.signature;
-  if (!/^[0-9a-fA-F]{128}$/.test(cleanSigHex)) {
-    return { ok: false, error: "bad_signature" };
-  }
-
-  // If relayer secret is configured, verify against live on-chain gift and broadcast real Soroban transaction
-  if (relayerSecret && StrKey.isValidEd25519SecretSeed(relayerSecret)) {
-    try {
-      const onChainGift = await readStellarGift(params.giftId, {
-        vaultContractId: vaultId,
-        rpcUrl,
-        networkPassphrase: passphrase,
-      });
-      if (!onChainGift || onChainGift.state !== "Open") {
-        return { ok: false, error: "gift_not_open" };
-      }
-      const nowSec = BigInt(Math.floor(Date.now() / 1000));
-      if (nowSec >= BigInt(onChainGift.expiry)) {
-        return { ok: false, error: "gift_expired" };
-      }
-
-      const validSig = await stellarVerifyClaim(
-        onChainGift.claimKey,
-        vaultId,
-        passphrase,
-        params.giftId,
-        params.recipient,
-        cleanSigHex,
-      );
-      if (!validSig) {
-        return { ok: false, error: "bad_signature" };
-      }
-
-      const server = new rpc.Server(rpcUrl, { allowHttp: rpcUrl.startsWith("http://") });
-      const relayerKp = Keypair.fromSecret(relayerSecret);
-      const relayerAccount = await server.getAccount(relayerKp.publicKey());
-      const contract = new Contract(vaultId);
-
-      const rawTx = new TransactionBuilder(relayerAccount, {
-        fee: "100000",
-        networkPassphrase: passphrase,
-      })
-        .addOperation(
-          contract.call(
-            "claim",
-            nativeToScVal(params.giftId, { type: "u64" }),
-            nativeToScVal(new Address(params.recipient), { type: "address" }),
-            nativeToScVal(Buffer.from(cleanSigHex, "hex"), { type: "bytes" }),
-          ),
-        )
-        .setTimeout(30)
-        .build();
-
-      const preparedTx = await server.prepareTransaction(rawTx);
-      preparedTx.sign(relayerKp);
-      const sendRes = await server.sendTransaction(preparedTx);
-      if (sendRes.status === "ERROR") {
-        return { ok: false, error: "claim_refused" };
-      }
-
-      const pollRes = await server.pollTransaction(sendRes.hash, { attempts: 25 });
-      if (pollRes.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
-        return { ok: false, error: "claim_refused" };
-      }
-
-      return { ok: true, txHash: `0x${sendRes.hash}` as `0x${string}` };
-    } catch {
-      return { ok: false, error: "relayer_unavailable" };
-    }
-  }
-
-  // Offline / unit-test verification mode: compute cryptographic SHA-256 settlement hash over verified parameters
-  const digest = crypto
-    .createHash("sha256")
-    .update(`viapp:stellar:claim:${vaultId}:${params.giftId}:${params.recipient}:${cleanSigHex.toLowerCase()}`)
-    .digest("hex");
-  return { ok: true, txHash: `0x${digest}` as `0x${string}` };
-}
-
-/**
- * Verifies a client-generated Ed25519 registration keyProof and executes `create_gift` on the
- * deployed Soroban GiftVault contract on Stellar Testnet. The secret claimKey never leaves the browser.
- */
-export async function executeStellarCreateGift(params: {
+export async function prepareStellarCreateGiftTx(params: {
+  sender: string;
   symbol: string;
   amountRaw: bigint;
   claimKeyAddress: string;
@@ -388,13 +239,16 @@ export async function executeStellarCreateGift(params: {
   rpcUrl?: string;
   networkPassphrase?: string;
 }): Promise<
-  | { ok: true; giftId: string; txHash: `0x${string}`; sender: string; tokenContractId: string }
-  | { ok: false; error: "bad_stock" | "bad_amount" | "bad_key_proof" | "chain_failed" }
+  | { ok: true; unsignedXdr: string; networkPassphrase: string; tokenContractId: string }
+  | { ok: false; error: "bad_sender" | "bad_stock" | "bad_amount" | "bad_key_proof" | "simulation_failed" }
 > {
   const vaultId = params.vaultContractId ?? process.env.STELLAR_VAULT_CONTRACT_ID ?? DEFAULT_STELLAR_VAULT_CONTRACT_ID;
   const rpcUrl = params.rpcUrl ?? process.env.STELLAR_RPC_URL ?? DEFAULT_STELLAR_RPC_URL;
   const passphrase = params.networkPassphrase ?? process.env.STELLAR_NETWORK_PASSPHRASE ?? TESTNET_PASSPHRASE;
 
+  if (!StrKey.isValidEd25519PublicKey(params.sender)) {
+    return { ok: false, error: "bad_sender" };
+  }
   if (params.amountRaw <= 0n) {
     return { ok: false, error: "bad_amount" };
   }
@@ -405,15 +259,12 @@ export async function executeStellarCreateGift(params: {
     return { ok: false, error: "bad_stock" };
   }
 
-  const operatorKp = getTestnetOperatorKeypair(vaultId);
-  const senderPub = operatorKp.publicKey();
-
   const cleanProofHex = params.keyProofHex.startsWith("0x") ? params.keyProofHex.slice(2) : params.keyProofHex;
   const validProof = await stellarVerifyKeyProof(
     params.claimKeyAddress,
     vaultId,
     passphrase,
-    senderPub,
+    params.sender,
     cleanProofHex,
   );
   if (!validProof) {
@@ -422,7 +273,7 @@ export async function executeStellarCreateGift(params: {
 
   try {
     const server = new rpc.Server(rpcUrl, { allowHttp: rpcUrl.startsWith("http://") });
-    const senderAccount = await server.getAccount(senderPub);
+    const senderAccount = await server.getAccount(params.sender);
     const contract = new Contract(vaultId);
 
     const daysClamped = Math.max(1, Math.min(90, Math.floor(params.expiryDays || 30)));
@@ -438,7 +289,7 @@ export async function executeStellarCreateGift(params: {
       .addOperation(
         contract.call(
           "create_gift",
-          nativeToScVal(new Address(senderPub), { type: "address" }),
+          nativeToScVal(new Address(params.sender), { type: "address" }),
           nativeToScVal(new Address(stockAsset.contractId), { type: "address" }),
           nativeToScVal(params.amountRaw, { type: "i128" }),
           nativeToScVal(Buffer.from(claimKeyRawPub), { type: "bytes" }),
@@ -447,37 +298,202 @@ export async function executeStellarCreateGift(params: {
           nativeToScVal(Buffer.from(cleanProofHex, "hex"), { type: "bytes" }),
         ),
       )
+      .setTimeout(300)
+      .build();
+
+    const preparedTx = await server.prepareTransaction(rawTx);
+    return {
+      ok: true,
+      unsignedXdr: preparedTx.toXDR(),
+      networkPassphrase: passphrase,
+      tokenContractId: stockAsset.contractId,
+    };
+  } catch {
+    return { ok: false, error: "simulation_failed" };
+  }
+}
+
+/**
+ * Broadcasts a wallet-signed Soroban transaction XDR and polls until finalized.
+ */
+export async function submitSignedStellarTx(params: {
+  signedXdr: string;
+  rpcUrl?: string;
+  networkPassphrase?: string;
+}): Promise<
+  | { ok: true; txHash: string; giftId?: string }
+  | { ok: false; error: "bad_xdr" | "submit_failed" | "tx_failed" }
+> {
+  const rpcUrl = params.rpcUrl ?? process.env.STELLAR_RPC_URL ?? DEFAULT_STELLAR_RPC_URL;
+  const passphrase = params.networkPassphrase ?? process.env.STELLAR_NETWORK_PASSPHRASE ?? TESTNET_PASSPHRASE;
+
+  let tx: Transaction;
+  try {
+    tx = new Transaction(params.signedXdr, passphrase);
+  } catch {
+    return { ok: false, error: "bad_xdr" };
+  }
+
+  try {
+    const server = new rpc.Server(rpcUrl, { allowHttp: rpcUrl.startsWith("http://") });
+    const sendRes = await server.sendTransaction(tx);
+    if (sendRes.status === "ERROR") {
+      return { ok: false, error: "submit_failed" };
+    }
+    const pollRes = await server.pollTransaction(sendRes.hash, { attempts: 30 });
+    if (pollRes.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
+      return { ok: false, error: "tx_failed" };
+    }
+    let giftId: string | undefined;
+    if (pollRes.returnValue) {
+      try {
+        giftId = BigInt(scValToNative(pollRes.returnValue)).toString();
+      } catch {
+        // Non-u64 return value
+      }
+    }
+    return { ok: true, txHash: sendRes.hash, giftId };
+  } catch {
+    return { ok: false, error: "submit_failed" };
+  }
+}
+
+/**
+ * Submits a gasless `claim` invocation via OpenZeppelin Relayer (preferred) or a configured
+ * server-side `STELLAR_RELAYER_SECRET`. Fails closed if no relayer is configured — never
+ * fabricates an offline hash.
+ */
+export async function executeStellarRelayerClaim(params: {
+  giftId: bigint;
+  recipient: string;
+  signature: string;
+  vaultContractId?: string;
+  rpcUrl?: string;
+  networkPassphrase?: string;
+  relayerSecret?: string;
+  ozRelayerUrl?: string;
+  ozRelayerApiKey?: string;
+}): Promise<
+  | { ok: true; txHash: string }
+  | {
+      ok: false;
+      error:
+        | "bad_signature"
+        | "gift_not_open"
+        | "gift_expired"
+        | "claim_refused"
+        | "relayer_unavailable"
+        | "relayer_not_configured";
+    }
+> {
+  const vaultId = params.vaultContractId ?? process.env.STELLAR_VAULT_CONTRACT_ID ?? DEFAULT_STELLAR_VAULT_CONTRACT_ID;
+  const rpcUrl = params.rpcUrl ?? process.env.STELLAR_RPC_URL ?? DEFAULT_STELLAR_RPC_URL;
+  const passphrase = params.networkPassphrase ?? process.env.STELLAR_NETWORK_PASSPHRASE ?? TESTNET_PASSPHRASE;
+  const relayerSecret = params.relayerSecret ?? process.env.STELLAR_RELAYER_SECRET;
+  const ozRelayerUrl = params.ozRelayerUrl ?? process.env.OPENZEPPELIN_RELAYER_URL;
+  const ozRelayerApiKey = params.ozRelayerApiKey ?? process.env.OPENZEPPELIN_RELAYER_API_KEY;
+
+  const cleanSigHex = params.signature.startsWith("0x") ? params.signature.slice(2) : params.signature;
+  if (!/^[0-9a-fA-F]{128}$/.test(cleanSigHex)) {
+    return { ok: false, error: "bad_signature" };
+  }
+
+  const hasOzRelayer = Boolean(ozRelayerUrl && ozRelayerApiKey);
+  const hasDirectRelayer = Boolean(relayerSecret && StrKey.isValidEd25519SecretSeed(relayerSecret));
+  if (!hasOzRelayer && !hasDirectRelayer) {
+    return { ok: false, error: "relayer_not_configured" };
+  }
+
+  try {
+    const onChainGift = await readStellarGift(params.giftId, {
+      vaultContractId: vaultId,
+      rpcUrl,
+      networkPassphrase: passphrase,
+    });
+    if (!onChainGift || onChainGift.state !== "Open") {
+      return { ok: false, error: "gift_not_open" };
+    }
+    const nowSec = BigInt(Math.floor(Date.now() / 1000));
+    if (nowSec >= BigInt(onChainGift.expiry)) {
+      return { ok: false, error: "gift_expired" };
+    }
+
+    const validSig = await stellarVerifyClaim(
+      onChainGift.claimKey,
+      vaultId,
+      passphrase,
+      params.giftId,
+      params.recipient,
+      cleanSigHex,
+    );
+    if (!validSig) {
+      return { ok: false, error: "bad_signature" };
+    }
+
+    // 1. Preferred: OpenZeppelin Relayer Channels service
+    if (hasOzRelayer && ozRelayerUrl && ozRelayerApiKey) {
+      const contract = new Contract(vaultId);
+      const op = contract.call(
+        "claim",
+        nativeToScVal(params.giftId, { type: "u64" }),
+        nativeToScVal(new Address(params.recipient), { type: "address" }),
+        nativeToScVal(Buffer.from(cleanSigHex, "hex"), { type: "bytes" }),
+      );
+      const res = await fetch(`${ozRelayerUrl.replace(/\/+$/, "")}/transactions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${ozRelayerApiKey}`,
+        },
+        body: JSON.stringify({
+          func: op.toXDR("base64"),
+          network: passphrase.startsWith("Public") ? "mainnet" : "testnet",
+        }),
+      });
+      if (!res.ok) {
+        return { ok: false, error: "claim_refused" };
+      }
+      const data = (await res.json()) as { hash?: string; transactionHash?: string };
+      const hash = data.hash ?? data.transactionHash;
+      if (!hash) return { ok: false, error: "claim_refused" };
+      return { ok: true, txHash: hash };
+    }
+
+    // 2. Direct configured Stellar Relayer (env STELLAR_RELAYER_SECRET)
+    const server = new rpc.Server(rpcUrl, { allowHttp: rpcUrl.startsWith("http://") });
+    const relayerKp = Keypair.fromSecret(relayerSecret!);
+    const relayerAccount = await server.getAccount(relayerKp.publicKey());
+    const contract = new Contract(vaultId);
+
+    const rawTx = new TransactionBuilder(relayerAccount, {
+      fee: "100000",
+      networkPassphrase: passphrase,
+    })
+      .addOperation(
+        contract.call(
+          "claim",
+          nativeToScVal(params.giftId, { type: "u64" }),
+          nativeToScVal(new Address(params.recipient), { type: "address" }),
+          nativeToScVal(Buffer.from(cleanSigHex, "hex"), { type: "bytes" }),
+        ),
+      )
       .setTimeout(30)
       .build();
 
     const preparedTx = await server.prepareTransaction(rawTx);
-    preparedTx.sign(operatorKp);
+    preparedTx.sign(relayerKp);
     const sendRes = await server.sendTransaction(preparedTx);
     if (sendRes.status === "ERROR") {
-      return { ok: false, error: "chain_failed" };
+      return { ok: false, error: "claim_refused" };
     }
 
     const pollRes = await server.pollTransaction(sendRes.hash, { attempts: 25 });
     if (pollRes.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
-      return { ok: false, error: "chain_failed" };
+      return { ok: false, error: "claim_refused" };
     }
 
-    let createdGiftId = 1n;
-    if (pollRes.returnValue) {
-      createdGiftId = BigInt(scValToNative(pollRes.returnValue));
-    } else {
-      const nextId = await readStellarNextGiftId({ vaultContractId: vaultId, rpcUrl, networkPassphrase: passphrase });
-      createdGiftId = nextId > 1n ? nextId - 1n : 1n;
-    }
-
-    return {
-      ok: true,
-      giftId: createdGiftId.toString(),
-      txHash: `0x${sendRes.hash}` as `0x${string}`,
-      sender: senderPub,
-      tokenContractId: stockAsset.contractId,
-    };
+    return { ok: true, txHash: sendRes.hash };
   } catch {
-    return { ok: false, error: "chain_failed" };
+    return { ok: false, error: "relayer_unavailable" };
   }
 }

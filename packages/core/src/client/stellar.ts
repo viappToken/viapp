@@ -2,9 +2,7 @@ import {
   Account,
   Address,
   Contract,
-  Keypair,
   nativeToScVal,
-  Operation,
   TimeoutInfinite,
   Transaction,
   TransactionBuilder,
@@ -17,12 +15,6 @@ import {
  */
 export const DEFAULT_STELLAR_VAULT_CONTRACT_ID =
   "CDG2MIJEGLAIS37FXNF3KSFIQYL4VN5AUVLRLXK47SHQTHVVILPKCBD4";
-
-export const DEFAULT_STELLAR_TESTNET_OPERATOR_ADDRESS =
-  "GDMOLGO6HCAIGONE6FL4CPPWPAXWH5TGSKJPWCFTOBG5ZZ7VZM65IDN6";
-
-export const DEFAULT_STELLAR_TESTNET_RECIPIENT_ADDRESS =
-  "GBTTROVYUZCAFCYKBBR3VJAXJU7OTNAYVMZQOCD4A6URHEBTRWNYRNR5";
 
 export interface CreateGiftParams {
   sender: string;
@@ -49,9 +41,6 @@ export interface RefundGiftParams {
   vaultContractId: string;
 }
 
-/**
- * Builds the Soroban invocation operation for creating a gift in GiftVault.
- */
 export function buildCreateGiftOp(params: CreateGiftParams): xdr.Operation {
   const contract = new Contract(params.vaultContractId);
   return contract.call(
@@ -66,9 +55,6 @@ export function buildCreateGiftOp(params: CreateGiftParams): xdr.Operation {
   );
 }
 
-/**
- * Builds the Soroban invocation operation for claiming a gift.
- */
 export function buildClaimOp(params: ClaimGiftParams): xdr.Operation {
   const contract = new Contract(params.vaultContractId);
   return contract.call(
@@ -79,9 +65,6 @@ export function buildClaimOp(params: ClaimGiftParams): xdr.Operation {
   );
 }
 
-/**
- * Builds the Soroban invocation operation for refunding an expired gift.
- */
 export function buildRefundOp(params: RefundGiftParams): xdr.Operation {
   const contract = new Contract(params.vaultContractId);
   return contract.call(
@@ -96,54 +79,41 @@ export interface BuildTxOptions {
   baseFee?: string;
 }
 
-/**
- * Builds a complete un-simulated Stellar Transaction for creating a gift.
- */
 export function buildCreateGiftTx(
   params: CreateGiftParams,
   options: BuildTxOptions,
 ): Transaction {
-  const op = buildCreateGiftOp(params);
   return new TransactionBuilder(options.sourceAccount, {
     fee: options.baseFee ?? "100000",
     networkPassphrase: options.networkPassphrase,
   })
-    .addOperation(op)
+    .addOperation(buildCreateGiftOp(params))
     .setTimeout(TimeoutInfinite)
     .build();
 }
 
-/**
- * Builds a complete un-simulated Stellar Transaction for claiming a gift via relayer.
- */
 export function buildClaimTx(
   params: ClaimGiftParams,
   options: BuildTxOptions,
 ): Transaction {
-  const op = buildClaimOp(params);
   return new TransactionBuilder(options.sourceAccount, {
     fee: options.baseFee ?? "100000",
     networkPassphrase: options.networkPassphrase,
   })
-    .addOperation(op)
+    .addOperation(buildClaimOp(params))
     .setTimeout(TimeoutInfinite)
     .build();
 }
 
-/**
- * Builds a complete un-simulated Stellar Transaction for refunding an expired gift.
- */
 export function buildRefundTx(
   params: RefundGiftParams,
   options: BuildTxOptions,
 ): Transaction {
-  const op = buildRefundOp(params);
   return new TransactionBuilder(options.sourceAccount, {
     fee: options.baseFee ?? "100000",
     networkPassphrase: options.networkPassphrase,
   })
-    .addOperation(op)
+    .addOperation(buildRefundOp(params))
     .setTimeout(TimeoutInfinite)
     .build();
 }
-

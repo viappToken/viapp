@@ -182,10 +182,10 @@ describe("ViApp Stellar Trading & Liquidity Pool Engine", () => {
     });
   });
 
-  describe("End-to-End Trade Simulation for bStocks", () => {
-    it("simulates buying a bStock (AAPLB) with USDC on Stellar", () => {
+  describe("End-to-End Trade Simulation for Stellar Stocks", () => {
+    it("simulates buying AAPL with USDC on Stellar", () => {
       const result = simulateTrade({
-        stockCode: "AAPLB",
+        stockCode: "AAPL",
         counterAssetCode: "USDC",
         side: "buy",
         amount: "50.0", // 50 USDC
@@ -202,9 +202,9 @@ describe("ViApp Stellar Trading & Liquidity Pool Engine", () => {
       expect(result.sacContractId).toMatch(/^[A-Z0-9]{56}$/);
     });
 
-    it("simulates selling a bStock (NVDAB) for USDC on Stellar", () => {
+    it("simulates selling NVDA for USDC on Stellar", () => {
       const result = simulateTrade({
-        stockCode: "NVDAB",
+        stockCode: "NVDA",
         counterAssetCode: "USDC",
         side: "sell",
         amount: "1.0", // 1 share
@@ -223,7 +223,7 @@ describe("ViApp Stellar Trading & Liquidity Pool Engine", () => {
     it("rejects simulation with zero or negative trade amount", () => {
       expect(() => {
         simulateTrade({
-          stockCode: "AAPLB",
+          stockCode: "AAPL",
           counterAssetCode: "USDC",
           side: "buy",
           amount: "0",
@@ -234,7 +234,7 @@ describe("ViApp Stellar Trading & Liquidity Pool Engine", () => {
 
       expect(() => {
         simulateTrade({
-          stockCode: "NVDAB",
+          stockCode: "NVDA",
           counterAssetCode: "USDC",
           side: "sell",
           amount: "-5.0",
@@ -247,7 +247,7 @@ describe("ViApp Stellar Trading & Liquidity Pool Engine", () => {
     it("rejects simulation when trade amount is too small to yield output", () => {
       expect(() => {
         simulateTrade({
-          stockCode: "AAPLB",
+          stockCode: "AAPL",
           counterAssetCode: "USDC",
           side: "buy",
           amount: "0.0000001", // 1 stroop of USDC
@@ -259,7 +259,7 @@ describe("ViApp Stellar Trading & Liquidity Pool Engine", () => {
 
     it("clamps extreme slippage BPS gracefully", () => {
       const result = simulateTrade({
-        stockCode: "AAPLB",
+        stockCode: "AAPL",
         counterAssetCode: "USDC",
         side: "buy",
         amount: "50.0",
@@ -313,17 +313,10 @@ describe("ViApp Stellar Trading & Liquidity Pool Engine", () => {
   });
 
   describe("Ticker Resolution & Cross-Chain Pegging Lookups", () => {
-    it("resolves prefix notations, mixed case, and punctuation via findStellarStock", () => {
-      // Mixed casing
-      expect(findStellarStock("nvdaB", TESTNET_PASSPHRASE)?.code).toBe("NVDA");
-      expect(findStellarStock("aaplB", TESTNET_PASSPHRASE)?.code).toBe("AAPL");
-      // Prefix notation
-      expect(findStellarStock("bNVDA", TESTNET_PASSPHRASE)?.code).toBe("NVDA");
-      expect(findStellarStock("bAAPL", TESTNET_PASSPHRASE)?.code).toBe("AAPL");
-      // Punctuation / separators
-      expect(findStellarStock("AAPL-B", TESTNET_PASSPHRASE)?.code).toBe("AAPL");
+    it("resolves mixed case and pair notations via findStellarStock", () => {
+      expect(findStellarStock("nvda", TESTNET_PASSPHRASE)?.code).toBe("NVDA");
+      expect(findStellarStock("aapl", TESTNET_PASSPHRASE)?.code).toBe("AAPL");
       expect(findStellarStock("TSLA/USDC", TESTNET_PASSPHRASE)?.code).toBe("TSLA");
-      // Settlement currencies
       expect(findStellarStock("USDC", TESTNET_PASSPHRASE)?.code).toBe("USDC");
       expect(findStellarStock("XLM", TESTNET_PASSPHRASE)?.code).toBe("XLM");
     });
@@ -360,19 +353,19 @@ describe("ViApp Stellar Trading & Liquidity Pool Engine", () => {
       // Verify specific bStock pairs exist with venue 'bnb'
       const aaplPair = pairs.find((p) => p.pair === "AAPL/USDC");
       expect(aaplPair).toBeDefined();
-      expect(aaplPair?.venue).toBe("bnb");
+      expect(aaplPair?.venue).toBe("stellar");
 
       const nvdaPair = pairs.find((p) => p.pair === "NVDA/USDC");
       expect(nvdaPair).toBeDefined();
-      expect(nvdaPair?.venue).toBe("bnb");
+      expect(nvdaPair?.venue).toBe("stellar");
 
       const metaPair = pairs.find((p) => p.pair === "META/USDC");
       expect(metaPair).toBeDefined();
-      expect(metaPair?.venue).toBe("bnb");
+      expect(metaPair?.venue).toBe("stellar");
 
       const tslaPair = pairs.find((p) => p.pair === "TSLA/XLM");
       expect(tslaPair).toBeDefined();
-      expect(tslaPair?.venue).toBe("bnb");
+      expect(tslaPair?.venue).toBe("stellar");
     });
   });
 });

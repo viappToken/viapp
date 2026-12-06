@@ -10,8 +10,8 @@ import "./nav.css";
  * shown. On the send page the button is hidden, the wordmark links home, and the in-page anchors
  * point back at the landing page. Below 768px the three text links fold into a MENU sheet.
  */
-export function SiteNav({ page = "landing" }: { page?: "landing" | "send" }) {
-  const onSend = page === "send";
+export function SiteNav({ page = "landing" }: { page?: "landing" | "send" | "home" }) {
+  const onSend = page === "send" || page === "home";
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -58,11 +58,14 @@ export function SiteNav({ page = "landing" }: { page?: "landing" | "send" }) {
       )}
       <div className="site-nav-right">
         <div className="site-links">
+          <Link className="site-link" href="/deeds" prefetch={false}>
+            Land Deeds
+          </Link>
+          <Link className="site-link" href="/verify" prefetch={false}>
+            Verify
+          </Link>
           <a className="site-link" href={onSend ? "/#how" : "#how"}>
             How it works
-          </a>
-          <a className="site-link" href={onSend ? "/#testers" : "#testers"}>
-            For testers
           </a>
           <Link className="site-link" href="/docs" prefetch={false}>
             Docs
@@ -85,11 +88,14 @@ export function SiteNav({ page = "landing" }: { page?: "landing" | "send" }) {
         )}
       </div>
       <div className="site-sheet" id={sheetId} ref={sheet} hidden={!open}>
+        <Link className="site-sheet-link" href="/deeds" prefetch={false} onClick={close}>
+          <span className="site-sheet-label">Land Deeds</span>
+        </Link>
+        <Link className="site-sheet-link" href="/verify" prefetch={false} onClick={close}>
+          <span className="site-sheet-label">Verify</span>
+        </Link>
         <a className="site-sheet-link" href={onSend ? "/#how" : "#how"} onClick={close}>
           <span className="site-sheet-label">How it works</span>
-        </a>
-        <a className="site-sheet-link" href={onSend ? "/#testers" : "#testers"} onClick={close}>
-          <span className="site-sheet-label">For testers</span>
         </a>
         <Link className="site-sheet-link" href="/docs" prefetch={false} onClick={close}>
           <span className="site-sheet-label">Docs</span>

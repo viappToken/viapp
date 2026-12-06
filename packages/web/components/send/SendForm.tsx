@@ -1,12 +1,13 @@
 "use client";
 
 import { MAX_NOTE_PLAINTEXT_BYTES } from "@viapp/core/src/gift.js";
-import { MAX_GIFT_USD, MIN_GIFT_USD } from "@viapp/core/src/create.js";
+import { MAX_GIFT_USD, MIN_GIFT_USD } from "@viapp/core/src/quote.js";
 import { useEffect, useId, useRef } from "react";
 import type { Stock, StocksState } from "@/lib/stocks";
 import { acceptAmountText, byteLength, clipToBytes, shortHex, truncateUnits, usd } from "./format";
-import type { Balances } from "./reads";
 import { isTradable, StockPicker } from "./StockPicker";
+
+export type Balances = { usdc: bigint; xlm: bigint };
 
 export type WalletView =
   | { kind: "unavailable" }

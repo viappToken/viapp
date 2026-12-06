@@ -6,7 +6,7 @@ use viapp_gift_vault::{GiftVault, GiftVaultClient};
 
 use ed25519_dalek::{Signer, SigningKey};
 use soroban_sdk::{
-    testutils::{Address as _, AuthorizedFunction, AuthorizedInvocation, Ledger},
+    testutils::{Address as _, AuthorizedFunction, AuthorizedInvocation, Events as _, Ledger},
     token::{Client as TokenClient, StellarAssetClient},
     Address, Bytes, BytesN, Env, IntoVal, Symbol, Vec,
 };
@@ -582,4 +582,48 @@ fn test_multi_venue_tokenized_stocks_and_liabilities() {
 
     assert_eq!(stock2_client.balance(&sender), 500_0000000);
     assert_eq!(client.liabilities(&stock2_id.address()), 0);
+}
+
+#[test]
+fn test_delist_unlisted_token_is_idempotent_and_events_published() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(1_000_000);
+
+    let admin = Address::generate(&env);
+    let relayer = Address::generate(&env);
+    let sender = Address::generate(&env);
+    let recipient = Address::generate(&env);
+    let token_admin = Address::generate(&env);
+    let listed_sac = env.register_stellar_asset_contract_v2(token_admin.clone());
+    let unlisted_sac = env.register_stellar_asset_contract_v2(token_admin.clone());
+
+    StellarAssetClient::new(&env, &listed_sac.address()).mint(&sender, &200_0000000);
+
+    let mut tokens = Vec::new(&env);
+    tokens.push_back(listed_sac.address());
+    let contract_id = env.register(GiftVault, (&admin, &relayer, &tokens));
+    let client = GiftVaultClient::new(&env, &contract_id);
+
+    // Delisting a token that was never listed must return Ok(false) without panicking on extend_ttl
+    assert_eq!(client.set_token_listed(&unlisted_sac.address(), &false), false);
+
+    // Create and claim a gift, verifying #[contractevent] emissions are recorded
+    let (_seed, pubkey, signing_key) = generate_keypair(99);
+    let claim_key = BytesN::from_array(&env, &pubkey);
+    let key_proof = compute_register_proof(&env, &contract_id, &sender, &signing_key);
+    let gift_id = client.create_gift(
+        &sender,
+        &listed_sac.address(),
+        &100_0000000,
+        &claim_key,
+        &(1_000_000 + 86400),
+        &Bytes::from_slice(&env, b"Event check"),
+        &key_proof,
+    );
+    assert!(env.events().all().events().len() >= 1);
+
+    let claim_sig = compute_claim_sig(&env, &contract_id, gift_id, &recipient, &signing_key);
+    client.claim(&gift_id, &recipient, &claim_sig);
+    assert!(env.events().all().events().len() >= 1);
 }
