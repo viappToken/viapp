@@ -179,7 +179,7 @@ export function LiveNumbers() {
       <div className="live-rule" aria-hidden="true" />
       <div className="live-inner">
         <p className="sec-label" id="live-label">
-          LIVE ON STELLAR
+          STELLAR TESTNET VAULT
         </p>
         <div className="live-body">
           {state.status === "failed" ? (
@@ -217,7 +217,7 @@ export function LiveNumbers() {
           </a>{" "}
           ·{" "}
           <a className="draw-link" href={sourceUrl(STELLAR_VAULT_ID)} target="_blank" rel="noopener noreferrer">
-            verified on StellarExpert
+            view on StellarExpert (Testnet)
           </a>
         </p>
       </div>

@@ -1,88 +1,23 @@
 ---
-title: Getting Started
-description: Practical quickstart guides for recipients, senders, hackathon testers, and developers on Stellar.
+title: Getting started
+description: Send a tokenized stock gift, inspect account history, and independently audit Share Certificates.
 ---
 
-Pick the section below that matches your role. Each guide is self-contained.
+## For Senders
 
----
+1. Open [`/send`](/send) and connect your **Freighter** wallet on **Stellar Testnet**.
+2. Choose **Send to Email** (generates a private claim link + 3-step claim & mint instructions) or **Send to Wallet** (direct wallet delivery).
+3. Choose your payment asset (**XLM** or **USDC**) and destination network (**Base Mainnet** or **Solana**).
+4. Enter a valid recipient email or compatible wallet address — mismatched chain addresses are blocked before signing.
+5. Pick a stock from the dropdown, enter any custom USD amount (`$1` or more), write an optional personal note (engraved directly on the Share Certificate), select the claim window (`7`, `30`, or `90` days), and sign in Freighter.
 
-## For a Friend (Recipient)
+## For Recipients
 
-Someone sent you a tokenized stock gift link. You do not need an existing wallet, browser extensions, or any crypto.
+1. Open your private claim link within the claimable window printed on the certificate.
+2. Connect Freighter (or generate a browser Stellar wallet) and claim your shares.
+3. Download your maroon-and-gold Share Certificate as **SVG** or **PDF**, or click **Save Certificate NFT (IPFS)** to pin the certificate and metadata to Pinata IPFS.
+4. Visit [`/shares`](/shares) at any time with your wallet to inspect your real on-chain balances and historical gift records.
 
-1. **Open the Gift Link:** Open `https://<site>/g/<giftId>#<claimKey>`.
-2. **Sign In:** Tap **"Sign in to open it"** with your Google account, email, or a biometric device passkey. ViApp creates a non-custodial Stellar wallet for you in under 5 seconds.
-3. **Declare Eligibility:** Check the box confirming you are not a US person and not located in a restricted/sanctioned jurisdiction.
-4. **Claim Your Stock:** Tap **"Open your gift"**. ViApp's relayer submits the claim transaction to the Stellar network and sponsors all network gas fees.
-5. **Ownership Confirmed:** You see your certificate seal, the exact fractional share count, the sender's encrypted note, and a live verification link on [Stellar Expert Explorer](https://stellar.expert/explorer/testnet/contract/CDG2MIJEGLAIS37FXNF3KSFIQYL4VN5AUVLRLXK47SHQTHVVILPKCBD4).
-6. **Flexible Actions:** You can hold your stock, instantly liquidate to native Stellar USDC on SDEX, or cash out at physical MoneyGram retail locations worldwide.
+## For Independent Auditors
 
----
-
-## For a Sender
-
-You need a Stellar-compatible wallet (Freighter, xBull, Albedo, or WebAuth passkey) funded with USDC or XLM on Stellar.
-
-1. **Visit the Send Page:** Navigate to `/send` and connect your wallet.
-2. **Select Tokenized Stock:** Choose Apple (`AAPL`), NVIDIA (`NVDA`), Tesla (`TSLA`), Microsoft (`MSFT`), Amazon (`AMZN`), Alphabet (`GOOGL`), or Meta (`META`).
-3. **Choose Gift Amount & Duration:** Select $1, $5, $10, $25, or custom USD. Choose how long the gift stays open (7, 30, or 90 days; default 30).
-4. **Write an Encrypted Note:** Add a personalized note (up to 480 characters), sealed with AES-GCM encryption using the ephemeral link key.
-5. **Approve & Lock:** Confirm the transaction in your wallet. The stock is locked in the Soroban `viapp-gift-vault` contract.
-6. **Share the Link:** Copy the unique gift link and send it via WhatsApp, Telegram, Email, or SMS. If your friend never opens it, you can reclaim your funds after expiry.
-
----
-
-## For Hackathon Testers
-
-1. Open the **For Testers** section on the homepage.
-2. Sign in with Google or Email (Privy embedded Stellar wallet).
-3. Enter your tester authorization token into the input box.
-4. Tick the compliance eligibility declaration.
-5. Tap **"Claim my share"**. The Soroban smart contract transfers a live share of tokenized stock to your wallet, and ViApp's relayer pays the transaction fees.
-6. View the live transaction on [Stellar Expert Explorer](https://stellar.expert/explorer/testnet/contract/CDG2MIJEGLAIS37FXNF3KSFIQYL4VN5AUVLRLXK47SHQTHVVILPKCBD4).
-
----
-
-## For Developers
-
-### Prerequisites
-
-- **Node.js** 22+ and **npm**
-- **Rust toolchain** (`cargo`) with `wasm32v1-none` target for Stellar Smart Contracts
-
-### Clone & Install
-
-```bash
-git clone https://github.com/viappToken/viapp.git
-cd viapp
-npm install
-```
-
-### Run Test Suites
-
-```bash
-# Run TypeScript test suites
-npm test
-
-# Run Soroban Rust smart contract test suite (9 passing unit & auth-tree tests)
-cd packages/contracts/stellar
-cargo test
-```
-
-### Environment Variables
-
-Copy `.env.example` to `.env` at the repository root:
-
-```bash
-cp .env.example .env
-```
-
-| Variable | Description |
-|---|---|
-| `STELLAR_NETWORK` | Network name (`testnet` or `mainnet`). |
-| `STELLAR_RPC_URL` | Stellar Soroban RPC endpoint (`https://soroban-testnet.stellar.org`). |
-| `STELLAR_VAULT_CONTRACT_ID` | Deployed `viapp-gift-vault` contract address (`CDG2MIJEGLAIS37FXNF3KSFIQYL4VN5AUVLRLXK47SHQTHVVILPKCBD4`). |
-| `STELLAR_RELAYER_SECRET` | Secret key (`S...`) for the gasless claim relayer (`GANCS3FFF5TPPCBCNO4MFTMEIMDK4BO2LJYTEBG57F3DNX7JRYJ5WTKH`). |
-| `NEXT_PUBLIC_PRIVY_APP_ID` | Embedded authentication app ID. |
-| `UPSTASH_REDIS_REST_URL` | Ephemeral store for rate limiting and replay protection. |
+Open [`/verify`](/verify), enter a Gift / Certificate ID or drop a downloaded `.svg` Share Certificate file. The browser computes its SHA-256 fingerprint locally and queries the Soroban `GiftVault` contract directly to verify on-chain status.

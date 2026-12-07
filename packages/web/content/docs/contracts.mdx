@@ -1,86 +1,29 @@
 ---
-title: Contracts & Architecture
-description: The viapp-gift-vault on Stellar Soroban, function by function, verification, and live testnet explorer links.
+title: Contracts
+description: Deployed Soroban v27 smart contracts and official npm SDK reference.
 ---
 
-ViApp's core smart contract is `viapp-gift-vault`, compiled to `wasm32v1-none` and deployed on the Stellar Testnet. It holds tokenized stock Stellar Asset Contracts (SACs) locked in escrow until the recipient's ephemeral link key claims them through ViApp's gasless relayer, or the sender retrieves them after expiration.
+## Soroban GiftVault (Stellar Testnet)
 
-| Resource | Value | Explorer / Verification Link |
-|---|---|---|
-| **Network** | Stellar Testnet | `Test SDF Network ; September 2015` |
-| **Contract ID** | `CDG2MIJEGLAIS37FXNF3KSFIQYL4VN5AUVLRLXK47SHQTHVVILPKCBD4` | [Stellar Expert Explorer](https://stellar.expert/explorer/testnet/contract/CDG2MIJEGLAIS37FXNF3KSFIQYL4VN5AUVLRLXK47SHQTHVVILPKCBD4) |
-| **WASM Hash** | `14e4c5a834f2bd49719a030108c7b9140c6cdeca89859a0f84e58ecc004127b5` | [Stellar Lab Contract](https://lab.stellar.org/r/testnet/contract/CDG2MIJEGLAIS37FXNF3KSFIQYL4VN5AUVLRLXK47SHQTHVVILPKCBD4) |
-| **Implementation** | Rust (`soroban-sdk`, `wasm32v1-none`, 13,062 bytes) | [`packages/contracts/stellar/src/lib.rs`](https://github.com/viappToken/viapp/blob/main/packages/contracts/stellar/src/lib.rs) |
-| **Deploy Transaction** | `91a51bd5...85d2` | [View Deploy Tx](https://stellar.expert/explorer/testnet/tx/91a51bd598a3f77e3ca50cd0ba5cd96c8b23d53e6174cb444137ab88761e85d2) |
-| **Token Listing Tx** | `a93c5a04...859e` | [View Listing Tx](https://stellar.expert/explorer/testnet/tx/a93c5a042e1762acd6f1571b001b988071fd87dca76aaa3651eb3869984a859e) |
-| **Create Gift #1 (`NVDA`)** | `a45ef1cc...f5cc` | [View Create Gift Tx](https://stellar.expert/explorer/testnet/tx/a45ef1cc24c138ccfd2b9e55645247482a4621004816535ec819e45ef902f5cc) |
-| **Claim Gift #1 (`NVDA`)** | `abdefd9b...b109` | [View Claim Gift Tx](https://stellar.expert/explorer/testnet/tx/abdefd9b50f8575178869779022ab3e1171046eefcc460595e1b92dc2c93b109) |
-
----
-
-## Deployed Tokenized Stock SACs on Stellar Testnet
-
-All 9 tokenized stock assets are issued on Stellar Testnet by `GAJZNVL4IOXRII77S22CHDW7E2UWICAMWLFMX22B3YW2PVBQ7RLNNNFN`, deployed as SEP-0041 Stellar Asset Contracts (SACs), and whitelisted on-chain in `GiftVault`:
-
-| Symbol | Company / Asset Name | Deployed Stellar SAC Contract ID | Classic Asset Identifier | Decimals | Explorer Link |
-|:---:|---|---|---|:---:|:---:|
-| **AAPL** | Apple Inc. | `CBUEWQFAQJUMIU7PU6U64Q35NCGF752BB7JHYKMEUZ6OA7767S66EYJB` | `AAPL:GAJZNVL4...` | 7 | [Stellar Expert](https://stellar.expert/explorer/testnet/contract/CBUEWQFAQJUMIU7PU6U64Q35NCGF752BB7JHYKMEUZ6OA7767S66EYJB) |
-| **NVDA** | NVIDIA Corp | `CAX6GMJ7R4SKDEPHDFPJJMGYXNBWNFUOLDZZIQUV3PMRIMDRGUEY3RZV` | `NVDA:GAJZNVL4...` | 7 | [Stellar Expert](https://stellar.expert/explorer/testnet/contract/CAX6GMJ7R4SKDEPHDFPJJMGYXNBWNFUOLDZZIQUV3PMRIMDRGUEY3RZV) |
-| **TSLA** | Tesla, Inc. | `CCX7WIJYXP2HXPMKKAOLYSMTVTLFYZDRBC5OR3O4S2QGBGUWN5NZQUVU` | `TSLA:GAJZNVL4...` | 7 | [Stellar Expert](https://stellar.expert/explorer/testnet/contract/CCX7WIJYXP2HXPMKKAOLYSMTVTLFYZDRBC5OR3O4S2QGBGUWN5NZQUVU) |
-| **MSFT** | Microsoft Corp | `CA566SBZVF5XPOHA5IBIDNSKJ7OBD5UT7V5LZZUSSQCXJ3BQ7RXNMVAU` | `MSFT:GAJZNVL4...` | 7 | [Stellar Expert](https://stellar.expert/explorer/testnet/contract/CA566SBZVF5XPOHA5IBIDNSKJ7OBD5UT7V5LZZUSSQCXJ3BQ7RXNMVAU) |
-| **AMZN** | Amazon.com Inc. | `CCSCABC5NOE7VSZY7FJOOQOGVIHIHCXW2G5ETERS3J2CPAMF3DKFLAOL` | `AMZN:GAJZNVL4...` | 7 | [Stellar Expert](https://stellar.expert/explorer/testnet/contract/CCSCABC5NOE7VSZY7FJOOQOGVIHIHCXW2G5ETERS3J2CPAMF3DKFLAOL) |
-| **GOOGL**| Alphabet Inc. | `CDLGAWB22W2PSU6UBTIC2O2XOX7AXQQXEM6V4TGIZWW6OH6VA6NAHXJD` | `GOOGL:GAJZNVL4...` | 7 | [Stellar Expert](https://stellar.expert/explorer/testnet/contract/CDLGAWB22W2PSU6UBTIC2O2XOX7AXQQXEM6V4TGIZWW6OH6VA6NAHXJD) |
-| **META** | Meta Platforms | `CABP7JTR5F7VAX73NIWFAMJVN3HDAOG6TALS62UEUQHY3ZSJ3T23VKWC` | `META:GAJZNVL4...` | 7 | [Stellar Expert](https://stellar.expert/explorer/testnet/contract/CABP7JTR5F7VAX73NIWFAMJVN3HDAOG6TALS62UEUQHY3ZSJ3T23VKWC) |
-| **SPY**  | SPDR S&P 500 ETF | `CCD3SEF2BGN4FSSQLXACT2V2I7QWVA2HW54HJCWJMKHKJ7ZYSXXCSH5Z` | `SPY:GAJZNVL4...` | 7 | [Stellar Expert](https://stellar.expert/explorer/testnet/contract/CCD3SEF2BGN4FSSQLXACT2V2I7QWVA2HW54HJCWJMKHKJ7ZYSXXCSH5Z) |
-| **QQQ**  | Invesco QQQ Trust | `CCON7JI5MMA2A55E4K6VCAVQV4GXP37BLPBRIKENFPSSP33ADTF7C7Q7` | `QQQ:GAJZNVL4...` | 7 | [Stellar Expert](https://stellar.expert/explorer/testnet/contract/CCON7JI5MMA2A55E4K6VCAVQV4GXP37BLPBRIKENFPSSP33ADTF7C7Q7) |
-
----
-
-## Exported Contract Functions (`packages/contracts/stellar/src/lib.rs`)
-
-### Constructor & Public Entrypoints
-
-| Function | What it does | Error Conditions |
-|---|---|---|
-| `__constructor(admin, relayer, initial_tokens)` | Atomic CAP-0058 constructor initializing the vault owner, authorized relayer, and listed SAC tokens at deployment. | `AlreadyInitialized`, `TooManyTokens` (> 32). |
-| `create_gift(sender, token, amount, claim_key, expiry, sealed_note, key_proof)` | Requires `sender.require_auth()`. Verifies Ed25519 `key_proof`, pulls `amount` of `token` into escrow, increments `Liabilities(token)`, and extends persistent TTL (95 days). | `Paused`, `TokenNotListed`, `ZeroAmount`, `ClaimKeyAlreadyUsed`, `ExpiryOutOfRange` (< 1 hr or > 90 days), `NoteTooLong` (> 512 B). |
-| `claim(gift_id, recipient, signature)` | Requires `relayer.require_auth()`. Verifies Ed25519 `signature` from `gift.claim_key` over `("viapp:claim:", network_id, contract_id, gift_id, recipient)` and transfers tokens to `recipient`. | `Paused`, `GiftNotOpen`, `GiftExpired`, `BadRecipient`. |
-| `refund(gift_id)` | Unpausable after `gift.expiry`. Marks gift `Refunded`, decrements `Liabilities(token)`, and returns principal to `gift.sender`. | `GiftNotOpen`, `GiftNotExpired`. |
-| `get_gift(gift_id)` | Returns `Option<Gift>` (`token`, `sender`, `claim_key`, `amount`, `expiry`, `state`, `sealed_note`). | Never panics; returns `None` for unknown IDs. |
-| `next_gift_id()` | Returns the `u64` ID that the next created gift will receive. | Never panics. |
-| `listed_tokens()` / `is_listed(token)` | Returns the `Vec<Address>` of listed SAC tokens or checks a single token. | Never panics. |
-| `liabilities(token)` | Returns the total `i128` escrowed liability across open gifts for `token`. | Never panics. |
-
-### Protocol Admin Functions
-
-| Function | What it does |
+| Field | Value |
 |---|---|
-| `set_token_listed(token, listed)` | Requires `admin.require_auth()`. Dynamically adds or removes a SAC token from the allowlist and emits `TokenListed`. |
-| `set_relayer(new_relayer)` | Requires `admin.require_auth()`. Updates the authorized gasless relayer address and emits `RelayerUpdated`. |
-| `rescue_surplus(token, to)` | Requires `admin.require_auth()`. Rescues tokens sent to the contract strictly above `liabilities(token)` and emits `SurplusRescued`. |
-| `pause()` and `unpause()` | Requires `admin.require_auth()`. Pauses or resumes `create_gift` and `claim` (`refund` remains unpausable). |
-| `extend_ttl()` | Extends instance and persistent token registry TTLs on Stellar ledgers. |
+| Contract ID | `CDG2MIJEGLAIS37FXNF3KSFIQYL4VN5AUVLRLXK47SHQTHVVILPKCBD4` |
+| Network | Stellar Testnet (`Test SDF Network ; September 2015`) |
+| Target | `wasm32v1-none` (`soroban-sdk = "27"`) |
+| Explorer | [View on StellarExpert](https://stellar.expert/explorer/testnet/contract/CDG2MIJEGLAIS37FXNF3KSFIQYL4VN5AUVLRLXK47SHQTHVVILPKCBD4) |
 
----
+### Core Methods
 
-## Live Verification via Stellar CLI
+- `create_gift(sender, token, amount, claim_key, expiry, sealed_note, key_proof) -> u64`
+- `claim(gift_id, recipient, signature)`
+- `refund(gift_id)` (callable by sender after `expiry` passes)
+- `get_gift(gift_id) -> Option<Gift>`
+- `set_token_listed(token, listed)` (admin allowlist control)
 
-Inspect the live Testnet contract directly using the official `stellar` CLI:
+## Official npm SDK
 
 ```bash
-# 1. Query the next gift ID
-stellar contract invoke \
-  --id CDG2MIJEGLAIS37FXNF3KSFIQYL4VN5AUVLRLXK47SHQTHVVILPKCBD4 \
-  --source-account GAZWESWQPZOIH2EH3IL37THBLKGLAC5FCHTLMWAXJGLKJPT4NRRIHN6B \
-  --network testnet \
-  --send=no \
-  -- next_gift_id
-
-# 2. Query all 11 listed SAC token contract addresses
-stellar contract invoke \
-  --id CDG2MIJEGLAIS37FXNF3KSFIQYL4VN5AUVLRLXK47SHQTHVVILPKCBD4 \
-  --source-account GAZWESWQPZOIH2EH3IL37THBLKGLAC5FCHTLMWAXJGLKJPT4NRRIHN6B \
-  --network testnet \
-  --send=no \
-  -- listed_tokens
+npm install @viapptoken/stellar-sdk
 ```
+
+Source code and full contract tests are published on [GitHub](https://github.com/viappToken/viapp).

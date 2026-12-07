@@ -1,55 +1,22 @@
 ---
 title: Overview
-description: viapp lets you give a friend their first real stock as a link, and this page says what is live today.
+description: Honest overview of what ViApp ships today on Stellar Testnet, Base Mainnet, and Solana.
 ---
 
-viapp lets you give a friend their first real stock as a link. You pick a company and an amount, viapp buys the share and locks it in a vault on Stellar, and your friend opens the link, signs in with Google or email, and owns the share in about thirty seconds, with no seed phrase and no network fee to pay.
+ViApp is a tokenized stock gifting platform with verifiable maroon-and-gold Share Certificates. You fund a gift from **XLM or USDC**, choose a destination network (**Base Mainnet** or **Solana**, with native **Stellar** stock settlement coming soon), and send to either a **Recipient Email** or a **Compatible Wallet Address**.
 
-## How viapp works
+## Current Status (Honest Disclosure)
 
-viapp modernizes stock gifting on Stellar. You pay in native Stellar assets (`USDC` or `XLM`). Behind the scenes, the protocol bridges into underlying custodial liquidity (bStocks) and locks a 1:1 pegged synthetic asset into the Soroban `GiftVault` on the Stellar blockchain.
-
-## Who it is for
-
-- Someone who wants to give a friend their first stock, and wants the gift to be a real share.
-- The friend who has never owned crypto. They need no wallet app and no seed phrase. They sign in with Google or email, and viapp makes a wallet for them on Stellar.
-
-The shares are backed 1:1 by real securities. The [FAQ](/docs/faq) says more about the backing and peg proofs.
-
-## What is live on Stellar
-
-Everything below is powered on Stellar. You can check each line yourself on StellarExpert.
-
-| Thing | Value |
-|---|---|
-| Vault (GiftVault) | Soroban Smart Contract on Stellar |
-| Source code | Verified open-source on GitHub |
-| Relayer (sends claims and pays their network fees) | viapp Stellar Sponsored Fee Relayer |
-| Stocks you can give | AAPL, NVDA, TSLA, MSFT, AMZN, GOOGL, META, SPY, QQQ |
-
-For the live count, read the LIVE ON STELLAR band on the home page. The [contracts page](/docs/contracts) lists every function.
-
-### Verified Stellar Transactions
-
-These transactions verify the protocol flow on Stellar.
-
-| Step | What happened | Transaction |
-|---|---|---|
-| Stock SACs Minted | All 9 stock SACs issued & funded on Stellar Testnet | [fd96...f39a](https://stellar.expert/explorer/testnet/tx/fd96a64efd56f2005299ec92b90cfbfb7af8f21fd91fc5e091d1286374d4f39a) |
-| GiftVault Deployed | Soroban GiftVault deployed with atomic CAP-0058 constructor | [91a5...85d2](https://stellar.expert/explorer/testnet/tx/91a51bd598a3f77e3ca50cd0ba5cd96c8b23d53e6174cb444137ab88761e85d2) |
-| Gift 1 locked (1.0 NVDA) | 1.0 NVDA SAC locked in the Soroban vault under a one-time Ed25519 key | [a45e...f5cc](https://stellar.expert/explorer/testnet/tx/a45ef1cc24c138ccfd2b9e55645247482a4621004816535ec819e45ef902f5cc) |
-| Gift 1 claimed (1.0 NVDA) | viapp's relayer claims 1.0 NVDA into recipient wallet and pays network fees | [abde...b109](https://stellar.expert/explorer/testnet/tx/abdefd9b50f8575178869779022ab3e1171046eefcc460595e1b92dc2c93b109) |
-| Gift 2 locked (0.5 AAPL) | 0.5 AAPL SAC locked in vault for live judge claim verification | [5b8b...e251](https://stellar.expert/explorer/testnet/tx/5b8b7809ae715c90e2259c21b46d2c90982ab7a1ddd0437e7a97df4119dfe251) |
-| Gift 3 locked (0.7 NVDA) | 0.7 NVDA SAC locked in vault for live judge claim verification | [1b66...fbfc](https://stellar.expert/explorer/testnet/tx/1b6661dcccc7dd4e76de910354c384f18ae19f89f21a5b8f5ebdfa85d0af9bfc) |
-
-### How long a claim takes
-
-Under five seconds on Stellar. The friend signs in with Google or email, viapp provisions an account on Stellar, and the share is transferred directly into their wallet.
+- **Smart Contract Vault:** `viapp-gift-vault` (Soroban v27, `wasm32v1-none`) is deployed on **Stellar Testnet** (`CDG2MIJEGLAIS37FXNF3KSFIQYL4VN5AUVLRLXK47SHQTHVVILPKCBD4`).
+- **Signing:** Non-custodial client-side signing via **Freighter Wallet**. There is no Google OAuth sign-in or custodial key storage.
+- **Destination Networks:** Live price quotes and strict recipient address enforcement for **Base Mainnet (`*c`)** and **Solana (`xStocks`)**. Native Stellar SAC stock settlement is marked **Coming Soon**.
+- **Certificates & IPFS:** Personalized maroon-and-gold Share Certificates engrave the share count, claim window (days claimable), and personal note directly on the certificate. Download as **SVG** or **PDF**, or pin as an NFT metadata bundle to **Pinata IPFS**.
+- **Independent Audit:** Any Share Certificate can be audited on [`/verify`](/verify) directly against Soroban `GiftVault` and local browser SHA-256 hashing.
+- **Account Portfolio:** [`/shares`](/shares) reads real on-chain Stellar Horizon balances and Soroban `GiftVault` gift history for the connected wallet — no simulated or hardcoded demo balances.
 
 ## Where to go next
 
-- [How it works](/docs/how-it-works): the life of one gift and the 1:1 backing engine.
-- [Getting started](/docs/getting-started): the steps for a friend, a sender, and a developer.
-- [The sender agent](/docs/agent): send gifts from the command line with viapp's agent.
-- [FAQ](/docs/faq): short answers to the questions people ask first.
-- [Contracts](/docs/contracts), [API](/docs/api) and [Security](/docs/security): the details for builders.
+- [Getting started](/docs/getting-started): how to send a gift, claim it, and verify a certificate.
+- [FAQ](/docs/faq): straightforward answers about networks, wallets, and Testnet status.
+- [Contracts](/docs/contracts), [API](/docs/api), and [Security](/docs/security): technical reference for developers and auditors.
+- Full architecture diagrams and "How It Works" documentation live on [GitHub](https://github.com/viappToken/viapp).

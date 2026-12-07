@@ -2,12 +2,9 @@
   "title": "ViApp",
   "pages": [
     "index",
-    "how-it-works",
     "getting-started",
-    "---For senders and testers---",
-    "agent",
     "faq",
-    "---For builders---",
+    "---Reference---",
     "contracts",
     "api",
     "security"
