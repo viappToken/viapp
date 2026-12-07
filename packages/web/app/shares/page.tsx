@@ -32,6 +32,20 @@ type PortfolioData = {
   vaultContractId: string;
   balances: PortfolioBalance[];
   gifts: PortfolioGift[];
+  certificates?: Array<{
+    serial: string;
+    holding: string;
+    shares: string;
+    worth?: string | null;
+    venue_label: string;
+    claimable_label: string;
+    owner_wallet?: string | null;
+    svg_cid: string;
+    metadata_cid: string;
+    gateway_url: string;
+    sha256: string;
+    created_at?: string;
+  }>;
 };
 
 export default function MySharesPage() {
@@ -78,6 +92,26 @@ export default function MySharesPage() {
       }
       setPortfolio(data);
       setSelectedGiftId(data.gifts[0]?.giftId ?? null);
+      if (Array.isArray(data.certificates) && data.certificates.length > 0) {
+        const remoteCerts: SavedCertificateRecord[] = data.certificates.map((c) => ({
+          serial: c.serial,
+          holding: c.holding,
+          figure: c.shares,
+          worth: c.worth ?? null,
+          venueLabel: c.venue_label,
+          claimableLabel: c.claimable_label,
+          recipientWallet: c.owner_wallet ?? addr,
+          svgCid: c.svg_cid,
+          metadataCid: c.metadata_cid,
+          gatewayUrl: c.gateway_url,
+          sha256: c.sha256,
+          savedAt: c.created_at ? Date.parse(c.created_at) : Date.now(),
+        }));
+        setSavedCerts((prev) => {
+          const seen = new Set(remoteCerts.map((x) => x.svgCid));
+          return [...remoteCerts, ...prev.filter((x) => !seen.has(x.svgCid))];
+        });
+      }
       try {
         window.localStorage.setItem(ACCOUNT_KEY, addr);
       } catch {

@@ -41,6 +41,14 @@ import {
   verifyDeedClaim,
 } from "@viapptoken/stellar-sdk";
 import { fetchEncryptedBlob, isValidCid, pinEncryptedBlob } from "@/lib/pinata";
+import { renderStockGiftEmail } from "@/lib/email-template";
+import {
+  fetchAccountHistoryFromSupabase,
+  fetchEmailTemplate,
+  isSupabaseConfigured,
+  recordCertificateNft,
+  recordStockGift,
+} from "@/lib/supabase";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -131,6 +139,8 @@ async function handle(request: NextRequest): Promise<Response> {
         landRegistryContractId: registry?.contractId ?? null,
         relayerConfigured,
         pinataConfigured: Boolean(process.env.PINATA_JWT),
+        resendConfigured: Boolean(process.env.RESEND_API_KEY),
+        supabaseConfigured: isSupabaseConfigured(),
       });
     }
 
@@ -338,47 +348,21 @@ async function handle(request: NextRequest): Promise<Response> {
       const claimableDays = Number(b?.claimableDays ?? 30) || 30;
       const note = typeof b?.note === "string" ? b.note.trim() : "";
 
-      const subject = `You received ${shares} shares of ${stockName} (${symbol}) on ViApp`;
-      const plainText = [
-        `Someone sent you ${shares} shares of ${stockName} (${symbol}, worth $${amountUsd}) via ViApp!`,
-        note ? `\nPersonal note: "${note}"` : "",
-        `\nPrivate Claim Link (claimable for ${claimableDays} days):\n${claimLink}`,
-        `\nHOW TO CLAIM YOUR SHARES & MINT YOUR CERTIFICATE NFT:`,
-        `1. Open your private claim link above within ${claimableDays} days.`,
-        `2. Connect a compatible ${chainLabel} wallet (zero fees to claim).`,
-        `3. Click "Open your gift" to receive your tokenized shares, then click "Save Certificate NFT (IPFS)" or download your maroon-and-gold Share Certificate (SVG / PDF).`,
-        `\nIndependently verify any ViApp certificate anytime at https://web-rust-three-93.vercel.app/verify`,
-      ]
-        .filter(Boolean)
-        .join("\n");
+      const liveTemplate = await fetchEmailTemplate("stock_gift");
+      const { subject, plainText, html, templateSource } = renderStockGiftEmail(
+        { stockName, symbol, shares, amountUsd, chainLabel, claimableDays, claimLink, note },
+        liveTemplate,
+      );
 
       const mailtoUrl = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(plainText)}`;
       const resendKey = process.env.RESEND_API_KEY;
-      const fromEmail = process.env.VIAPP_FROM_EMAIL || "ViApp Gifts <gifts@viapp.xyz>";
+      const fromEmail = process.env.VIAPP_FROM_EMAIL || "ViApp Gifts <onboarding@resend.dev>";
+
+      let resendEmailId: string | null = null;
+      let sentViaResend = false;
 
       if (resendKey) {
         try {
-          const esc = (s: string) =>
-            s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-          const html = `
-            <div style="font-family:Georgia,serif;background:#0e0b0a;color:#f6efe6;padding:28px;max-width:600px;margin:0 auto;border:1px solid #d4af6a;border-radius:12px;">
-              <p style="font-family:monospace;font-size:11px;letter-spacing:2px;color:#d4af6a;margin:0 0 8px;">VIAPP · SHARE GIFT CERTIFICATE</p>
-              <h1 style="margin:0 0 12px;font-size:26px;color:#f6efe6;">You received ${esc(shares)} shares of ${esc(stockName)}</h1>
-              <p style="font-size:15px;color:#d9cec0;margin:0 0 14px;">Worth <strong>$${esc(amountUsd)}</strong> · Network: <strong>${esc(chainLabel)}</strong> · Claimable for <strong>${claimableDays} days</strong></p>
-              ${note ? `<blockquote style="margin:0 0 18px;padding:12px 16px;border-left:3px solid #d4af6a;background:#4a121b;color:#f6efe6;font-style:italic;">"${esc(note)}"</blockquote>` : ""}
-              <p style="margin:20px 0;">
-                <a href="${esc(claimLink)}" style="display:inline-block;padding:12px 22px;background:#d4af6a;color:#1a0b0e;font-weight:700;text-decoration:none;border-radius:8px;font-family:sans-serif;">Claim Shares &amp; Mint Certificate NFT</a>
-              </p>
-              <div style="margin-top:20px;padding:16px;background:#171011;border:1px solid rgba(212,175,106,0.3);border-radius:8px;font-family:sans-serif;font-size:13px;line-height:1.6;">
-                <strong style="color:#d4af6a;">How to claim &amp; mint your Certificate NFT:</strong>
-                <ol style="margin:8px 0 0;padding-left:18px;color:#e5dacb;">
-                  <li>Open your private claim link above within ${claimableDays} days.</li>
-                  <li>Connect a compatible ${esc(chainLabel)} wallet (zero gas fees to claim).</li>
-                  <li>Click <strong>Open your gift</strong> to receive your shares, then click <strong>Save Certificate NFT (IPFS)</strong> or download your SVG / PDF certificate.</li>
-                </ol>
-              </div>
-            </div>
-          `;
           const r = await fetch("https://api.resend.com/emails", {
             method: "POST",
             headers: {
@@ -390,14 +374,48 @@ async function handle(request: NextRequest): Promise<Response> {
           });
           if (r.ok) {
             const sent = (await r.json()) as { id?: string };
-            return jsonResponse(200, { ok: true, mode: "sent", id: sent.id ?? null, subject, plainText, mailtoUrl });
+            resendEmailId = sent.id ?? null;
+            sentViaResend = true;
           }
         } catch {
           // Fall through cleanly to mailto fallback below
         }
       }
 
-      return jsonResponse(200, { ok: true, mode: "mailto_fallback", subject, plainText, mailtoUrl });
+      // Log non-custodial gift delivery metadata in Supabase (never stores private claim link/key)
+      void recordStockGift({
+        recipient_email: email,
+        delivery_mode: "email",
+        destination_chain: chainLabel.toLowerCase().includes("solana") ? "solana_xstocks" : "base_mainnet",
+        stock_symbol: symbol,
+        stock_name: stockName,
+        shares,
+        amount_usd: amountUsd,
+        claimable_days: claimableDays,
+        resend_email_id: resendEmailId,
+        status: sentViaResend ? "email_sent" : "open",
+      });
+
+      if (sentViaResend) {
+        return jsonResponse(200, {
+          ok: true,
+          mode: "sent",
+          id: resendEmailId,
+          templateSource,
+          subject,
+          plainText,
+          mailtoUrl,
+        });
+      }
+
+      return jsonResponse(200, {
+        ok: true,
+        mode: "mailto_fallback",
+        templateSource,
+        subject,
+        plainText,
+        mailtoUrl,
+      });
     }
 
     // 2a. Pin maroon-and-gold Share Certificate SVG + NFT metadata JSON to Pinata IPFS
@@ -442,11 +460,25 @@ async function handle(request: NextRequest): Promise<Response> {
         };
         const metaBytes = new TextEncoder().encode(JSON.stringify(metadata, null, 2));
         const pinnedMeta = await pinEncryptedBlob(metaBytes, `viapp-cert-${serial}-metadata.json`);
+        const gatewayUrl = `${gateway}/${pinnedSvg.cid}`;
+        void recordCertificateNft({
+          serial,
+          owner_wallet: typeof body.recipientWallet === "string" ? body.recipientWallet : null,
+          holding: String(body.holding ?? "SHARES"),
+          shares: String(body.figure ?? "0"),
+          worth: typeof body.worth === "string" ? body.worth : null,
+          venue_label: String(body.venueLabel ?? "Base Mainnet"),
+          claimable_label: String(body.claimableLabel ?? "CLAIMABLE FOR 30 DAYS"),
+          svg_cid: pinnedSvg.cid,
+          metadata_cid: pinnedMeta.cid,
+          gateway_url: gatewayUrl,
+          sha256,
+        });
         return jsonResponse(200, {
           ok: true,
           svgCid: pinnedSvg.cid,
           metadataCid: pinnedMeta.cid,
-          gatewayUrl: `${gateway}/${pinnedSvg.cid}`,
+          gatewayUrl,
           metadataGatewayUrl: `${gateway}/${pinnedMeta.cid}`,
           sha256,
         });
@@ -779,6 +811,8 @@ async function handle(request: NextRequest): Promise<Response> {
         }
       }
 
+      const dbHistory = await fetchAccountHistoryFromSupabase(address);
+
       return jsonResponse(200, {
         ok: true,
         address,
@@ -786,6 +820,8 @@ async function handle(request: NextRequest): Promise<Response> {
         vaultContractId: process.env.STELLAR_VAULT_CONTRACT_ID ?? DEFAULT_STELLAR_VAULT_CONTRACT_ID,
         balances,
         gifts,
+        recordedGifts: dbHistory.gifts,
+        certificates: dbHistory.certificates,
       });
     }
 
