@@ -280,6 +280,20 @@ export function SendPage() {
           wrapMessage={run.wrapMessage}
           onRetryWrap={() => undefined}
           onSendAnother={() => setRun({ phase: "form" })}
+          emailContext={
+            deliveryMode === "email" && recipientValidation.ok && stock
+              ? {
+                  recipientEmail: recipientValidation.normalized,
+                  stockName: stockName ?? stock.symbol,
+                  symbol: activeVenueQuote?.ticker ?? stock.symbol,
+                  shares: shares.toFixed(4),
+                  amountUsd: amount.toFixed(2),
+                  chainLabel: selectedVenue === "base_mainnet" ? "Base Mainnet" : "Solana",
+                  claimableDays: days,
+                  note,
+                }
+              : null
+          }
         />
         <CallSheet sheet={run.sheet} stockName={stockName ?? ""} />
       </>

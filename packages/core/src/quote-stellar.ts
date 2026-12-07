@@ -35,7 +35,7 @@ export type StellarQuoteResponse =
   | { status: number; body: { ok: false; error: StellarQuoteErrorCode } };
 
 const MIN_USD = 1.0;
-const MAX_USD = 100.0;
+const MAX_USD = 1_000_000_000.0;
 
 /**
  * Handles stock quoting on Stellar Network.

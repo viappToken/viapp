@@ -32,12 +32,13 @@ export function clipToBytes(text: string, maxBytes: number): string {
   return out;
 }
 
-export function acceptAmountText(text: string, max: number): string | null {
+export function acceptAmountText(text: string, max?: number): string | null {
   if (text === "") return "";
-  if (!/^\d{0,3}(\.\d{0,2})?$/.test(text)) return null;
+  if (!/^\d{0,12}(\.\d{0,2})?$/.test(text)) return null;
   if (text === ".") return "0.";
   const value = Number(text);
-  if (!Number.isFinite(value) || value > max) return null;
+  if (!Number.isFinite(value)) return null;
+  if (typeof max === "number" && Number.isFinite(max) && value > max) return null;
   return text;
 }
 

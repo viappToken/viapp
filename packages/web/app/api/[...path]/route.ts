@@ -123,7 +123,97 @@ async function handle(request: NextRequest): Promise<Response> {
       });
     }
 
-    // 2. Pin maroon-and-gold Share Certificate SVG + NFT metadata JSON to Pinata IPFS
+    // 2. Send or compose recipient gift email with 3-step share claim & Certificate NFT minting instructions
+    if (path === "/api/gift/email" && request.method === "POST") {
+      const b = (await readCappedJson(request)) as {
+        recipientEmail?: unknown;
+        claimLink?: unknown;
+        stockName?: unknown;
+        symbol?: unknown;
+        shares?: unknown;
+        amountUsd?: unknown;
+        chainLabel?: unknown;
+        claimableDays?: unknown;
+        note?: unknown;
+      } | null;
+
+      const email = typeof b?.recipientEmail === "string" ? b.recipientEmail.trim().toLowerCase() : "";
+      const claimLink = typeof b?.claimLink === "string" ? b.claimLink.trim() : "";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || !claimLink.startsWith("http")) {
+        return jsonResponse(400, { ok: false, error: "invalid_email_or_link" });
+      }
+
+      const stockName = typeof b?.stockName === "string" && b.stockName ? b.stockName : "Tokenized Stock";
+      const symbol = typeof b?.symbol === "string" && b.symbol ? b.symbol : "STOCK";
+      const shares = typeof b?.shares === "string" && b.shares ? b.shares : "0";
+      const amountUsd = typeof b?.amountUsd === "string" && b.amountUsd ? b.amountUsd : "0.00";
+      const chainLabel = typeof b?.chainLabel === "string" && b.chainLabel ? b.chainLabel : "Base Mainnet";
+      const claimableDays = Number(b?.claimableDays ?? 30) || 30;
+      const note = typeof b?.note === "string" ? b.note.trim() : "";
+
+      const subject = `You received ${shares} shares of ${stockName} (${symbol}) on ViApp`;
+      const plainText = [
+        `Someone sent you ${shares} shares of ${stockName} (${symbol}, worth $${amountUsd}) via ViApp!`,
+        note ? `\nPersonal note: "${note}"` : "",
+        `\nPrivate Claim Link (claimable for ${claimableDays} days):\n${claimLink}`,
+        `\nHOW TO CLAIM YOUR SHARES & MINT YOUR CERTIFICATE NFT:`,
+        `1. Open your private claim link above within ${claimableDays} days.`,
+        `2. Connect a compatible ${chainLabel} wallet (zero fees to claim).`,
+        `3. Click "Open your gift" to receive your tokenized shares, then click "Save Certificate NFT (IPFS)" or download your maroon-and-gold Share Certificate (SVG / PDF).`,
+        `\nIndependently verify any ViApp certificate anytime at https://web-rust-three-93.vercel.app/verify`,
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      const mailtoUrl = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(plainText)}`;
+      const resendKey = process.env.RESEND_API_KEY;
+      const fromEmail = process.env.VIAPP_FROM_EMAIL || "ViApp Gifts <gifts@viapp.xyz>";
+
+      if (resendKey) {
+        try {
+          const esc = (s: string) =>
+            s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+          const html = `
+            <div style="font-family:Georgia,serif;background:#0e0b0a;color:#f6efe6;padding:28px;max-width:600px;margin:0 auto;border:1px solid #d4af6a;border-radius:12px;">
+              <p style="font-family:monospace;font-size:11px;letter-spacing:2px;color:#d4af6a;margin:0 0 8px;">VIAPP · SHARE GIFT CERTIFICATE</p>
+              <h1 style="margin:0 0 12px;font-size:26px;color:#f6efe6;">You received ${esc(shares)} shares of ${esc(stockName)}</h1>
+              <p style="font-size:15px;color:#d9cec0;margin:0 0 14px;">Worth <strong>$${esc(amountUsd)}</strong> · Network: <strong>${esc(chainLabel)}</strong> · Claimable for <strong>${claimableDays} days</strong></p>
+              ${note ? `<blockquote style="margin:0 0 18px;padding:12px 16px;border-left:3px solid #d4af6a;background:#4a121b;color:#f6efe6;font-style:italic;">"${esc(note)}"</blockquote>` : ""}
+              <p style="margin:20px 0;">
+                <a href="${esc(claimLink)}" style="display:inline-block;padding:12px 22px;background:#d4af6a;color:#1a0b0e;font-weight:700;text-decoration:none;border-radius:8px;font-family:sans-serif;">Claim Shares &amp; Mint Certificate NFT</a>
+              </p>
+              <div style="margin-top:20px;padding:16px;background:#171011;border:1px solid rgba(212,175,106,0.3);border-radius:8px;font-family:sans-serif;font-size:13px;line-height:1.6;">
+                <strong style="color:#d4af6a;">How to claim &amp; mint your Certificate NFT:</strong>
+                <ol style="margin:8px 0 0;padding-left:18px;color:#e5dacb;">
+                  <li>Open your private claim link above within ${claimableDays} days.</li>
+                  <li>Connect a compatible ${esc(chainLabel)} wallet (zero gas fees to claim).</li>
+                  <li>Click <strong>Open your gift</strong> to receive your shares, then click <strong>Save Certificate NFT (IPFS)</strong> or download your SVG / PDF certificate.</li>
+                </ol>
+              </div>
+            </div>
+          `;
+          const r = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${resendKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ from: fromEmail, to: [email], subject, text: plainText, html }),
+            signal: AbortSignal.timeout(8_000),
+          });
+          if (r.ok) {
+            const sent = (await r.json()) as { id?: string };
+            return jsonResponse(200, { ok: true, mode: "sent", id: sent.id ?? null, subject, plainText, mailtoUrl });
+          }
+        } catch {
+          // Fall through cleanly to mailto fallback below
+        }
+      }
+
+      return jsonResponse(200, { ok: true, mode: "mailto_fallback", subject, plainText, mailtoUrl });
+    }
+
+    // 2a. Pin maroon-and-gold Share Certificate SVG + NFT metadata JSON to Pinata IPFS
     if (path === "/api/certificates/pin" && request.method === "POST") {
       const body = (await readCappedJson(request, 2 * 1024 * 1024)) as {
         svgXml?: unknown;

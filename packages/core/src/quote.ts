@@ -6,7 +6,7 @@ import { TESTNET_PASSPHRASE } from "./trade-stellar.js";
 export type EligibilityContext = { country?: string | null; region?: string | null };
 
 export const MIN_GIFT_USD = 1;
-export const MAX_GIFT_USD = 100;
+export const MAX_GIFT_USD = 1_000_000_000;
 
 export type QuoteErrorCode =
   | "bad_request"

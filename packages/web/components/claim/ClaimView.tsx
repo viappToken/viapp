@@ -104,6 +104,7 @@ export function ClaimView({ view }: { view: View }) {
             figure: formatShares(gift.shares),
             holding: `SHARES OF ${displayName(gift.name).toUpperCase()}`,
             worth,
+            note: view.screen === "opened" ? view.note : null,
             serial: gift.giftId.toString(),
             venueLabel: "BASE / SOLANA · STELLAR VAULT",
             claimableLabel: isOpened

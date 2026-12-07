@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Certificate } from "@/components/hero/Certificate";
 import { useMediaQuery } from "@/components/hero/useMediaQuery";
-import { displayItalic } from "./fonts";
 import { usd } from "./format";
 
 const TWEEN_MS = 300;
@@ -36,7 +35,7 @@ function useTweened(target: number): number {
 
 const DRAWN = { "--hand": 1 } as CSSProperties;
 
-/** What the friend will see: the maroon-and-gold certificate with estimated shares, claimable days, and note. */
+/** What the friend will see: the maroon-and-gold certificate with estimated shares, claimable days, and engraved personal note. */
 export function Preview({
   stockName,
   shares,
@@ -59,12 +58,13 @@ export function Preview({
   const figure = useTweened(shares);
   return (
     <div className="send-preview">
-      <p className="send-label send-label-small">RECIPIENT CERTIFICATE PREVIEW (MAROON &amp; GOLD NFT)</p>
+      <p className="send-label send-label-small">RECIPIENT CERTIFICATE PREVIEW</p>
       <div className="send-cert" style={DRAWN}>
         <Certificate
           figure={figure.toFixed(4)}
           holding={stockName === null ? "SHARES" : `SHARES OF ${stockName.toUpperCase()}`}
           worth={`WORTH $${usd(amount)}`}
+          note={note}
           venueLabel={venueLabel}
           fundingLabel={fundingLabel}
           claimableDays={claimableDays}
@@ -77,11 +77,6 @@ export function Preview({
           Delivering to: {recipientLabel}
         </p>
       ) : null}
-      {note.trim() === "" ? null : (
-        <p className="send-preview-note" style={{ fontFamily: displayItalic.style.fontFamily }}>
-          {note}
-        </p>
-      )}
     </div>
   );
 }

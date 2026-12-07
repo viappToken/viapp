@@ -60,7 +60,7 @@ describe("Stellar Stocks and Quotation", () => {
     expect(response.body).toEqual({ ok: false, error: "bad_wallet" });
   });
 
-  it("rejects out of bounds amount", () => {
+  it("rejects amounts below minimum and supports uncapped custom gift amounts", () => {
     const tooSmall = handleStellarQuote({
       stock: "AAPL",
       usdAmount: "0.50",
@@ -70,13 +70,12 @@ describe("Stellar Stocks and Quotation", () => {
     expect(tooSmall.status).toBe(400);
     expect(tooSmall.body).toEqual({ ok: false, error: "amount_too_small" });
 
-    const tooLarge = handleStellarQuote({
+    const largeCustom = handleStellarQuote({
       stock: "AAPL",
-      usdAmount: "150.00",
+      usdAmount: "5000.00",
       wallet: VALID_STELLAR_WALLET,
       networkPassphrase: TESTNET_PASSPHRASE,
     });
-    expect(tooLarge.status).toBe(400);
-    expect(tooLarge.body).toEqual({ ok: false, error: "amount_too_large" });
+    expect(largeCustom.status).toBe(200);
   });
 });

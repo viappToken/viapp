@@ -33,7 +33,7 @@ export function sendHintFor(state: { running: boolean; storage: StorageState; co
   if (state.storage === "blocked") return STORAGE_NOTICE;
   if (!state.connected) return CONNECT_FIRST;
   if (state.stock === null) return "Pick a stock.";
-  if (!state.amountOk) return `Choose an amount from $${MIN_GIFT_USD} to $${MAX_GIFT_USD}.`;
+  if (!state.amountOk) return `Choose an amount of at least $${MIN_GIFT_USD}.`;
   if (!isTradable(state.stock)) return "That stock's market is closed right now.";
   return null;
 }
@@ -160,7 +160,7 @@ export function SendFields(props: FormProps) {
                 placeholder="0.00"
                 value={otherText}
                 onChange={(event) => {
-                  const next = acceptAmountText(event.target.value, Number(MAX_GIFT_USD));
+                  const next = acceptAmountText(event.target.value);
                   if (next !== null) props.onOtherText(next);
                 }}
               />
