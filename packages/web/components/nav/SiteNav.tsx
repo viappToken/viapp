@@ -7,14 +7,15 @@ import { VMark } from "@/components/hero/VMark";
 import "./nav.css";
 
 const NAV_ITEMS = [
-  { href: "/send", label: "Send Gift" },
+  { href: "/", label: "Home" },
+  { href: "/send", label: "Send a Stock Gift" },
   { href: "/shares", label: "My Shares" },
   { href: "/verify", label: "Verify" },
   { href: "/docs", label: "Docs" },
 ] as const;
 
 /**
- * Centered top navigation bar with clear, readable menu text and an accessible dropdown menu.
+ * Clean, centered top navigation bar — concise labels with zero subtitle clutter.
  */
 export function SiteNav({ page = "landing" }: { page?: "landing" | "send" | "home" | "shares" }) {
   const pathname = usePathname();
@@ -50,7 +51,7 @@ export function SiteNav({ page = "landing" }: { page?: "landing" | "send" | "hom
     <header className="site-nav-wrap">
       <nav className="site-nav" aria-label="Main">
         <Link className="site-brand site-brand-link" href="/" aria-label="viapp, home">
-          <VMark width={22} />
+          <VMark width={20} />
           <span className="site-wordmark">viapp</span>
         </Link>
 
@@ -77,7 +78,7 @@ export function SiteNav({ page = "landing" }: { page?: "landing" | "send" | "hom
             </Link>
           ) : (
             <Link className="site-nav-cta" href="/send" prefetch={false}>
-              Send Gift
+              Send a Stock Gift
             </Link>
           )}
           <button
@@ -110,26 +111,11 @@ export function SiteNav({ page = "landing" }: { page?: "landing" | "send" | "hom
 
         <div className="site-sheet" id={sheetId} ref={sheet} hidden={!open}>
           <div className="site-sheet-inner">
-            <Link className="site-sheet-link" href="/" prefetch={false} onClick={close}>
-              <span>Home</span>
-              <span className="site-sheet-hint">Overview</span>
-            </Link>
-            <Link className="site-sheet-link" href="/send" prefetch={false} onClick={close}>
-              <span>Send a Stock Gift</span>
-              <span className="site-sheet-hint">XLM / USDC → Base &amp; Solana</span>
-            </Link>
-            <Link className="site-sheet-link" href="/shares" prefetch={false} onClick={close}>
-              <span>My Shares &amp; Certificates</span>
-              <span className="site-sheet-hint">Portfolio + NFTs</span>
-            </Link>
-            <Link className="site-sheet-link" href="/verify" prefetch={false} onClick={close}>
-              <span>Verify Certificate</span>
-              <span className="site-sheet-hint">On-chain proof</span>
-            </Link>
-            <Link className="site-sheet-link" href="/docs" prefetch={false} onClick={close}>
-              <span>Docs</span>
-              <span className="site-sheet-hint">SDK &amp; Guides</span>
-            </Link>
+            {NAV_ITEMS.map((item) => (
+              <Link key={item.href} className="site-sheet-link" href={item.href} prefetch={false} onClick={close}>
+                {item.label}
+              </Link>
+            ))}
           </div>
         </div>
       </nav>

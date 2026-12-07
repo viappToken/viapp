@@ -1,8 +1,10 @@
 import {
   Address,
+  Asset,
   Contract,
   Keypair,
   nativeToScVal,
+  Operation,
   rpc,
   StrKey,
   TransactionBuilder,
@@ -10,7 +12,16 @@ import {
 import type { NextRequest } from "next/server";
 import { handleClaim } from "@viapp/core/src/claim.js";
 import { parseGiftId } from "@viapp/core/src/gift.js";
-import { validateRecipientForChain, type StockPlatformVenue } from "@viapp/core/src/multi-venue.js";
+import {
+  computeCrossChainStockQuote,
+  fetchLiveMultiVenuePrices,
+  MULTI_VENUE_EQUITY_MAP,
+  PYTH_XLM_USD_ID,
+  STELLAR_MAINNET_CCTP,
+  validateRecipientForChain,
+  type FundingAsset,
+  type StockPlatformVenue,
+} from "@viapp/core/src/multi-venue.js";
 import { handleQuote } from "@viapp/core/src/quote.js";
 import {
   DEFAULT_STELLAR_RPC_URL,
@@ -121,6 +132,182 @@ async function handle(request: NextRequest): Promise<Response> {
         relayerConfigured,
         pinataConfigured: Boolean(process.env.PINATA_JWT),
       });
+    }
+
+    // 1b. Parallax-ported Live CCTP V2 Cross-Chain Stock Quote (Pyth XLM/USD + Circle Iris + Multi-Venue Price)
+    if (path === "/api/cctp/quote" && request.method === "GET") {
+      const sp = new URL(request.url).searchParams;
+      const ticker = (sp.get("ticker") ?? "NVDA").trim().toUpperCase();
+      const venue = (sp.get("venue") ?? "base_mainnet") as StockPlatformVenue;
+      const payAsset = (sp.get("payAsset") ?? "XLM").toUpperCase() === "USDC" ? "USDC" : ("XLM" as FundingAsset);
+      const payAmount = Number(sp.get("amount") ?? "25");
+      if (!Number.isFinite(payAmount) || payAmount <= 0) {
+        return jsonResponse(400, { ok: false, error: "bad_amount" });
+      }
+      const meta = MULTI_VENUE_EQUITY_MAP[ticker];
+      if (!meta) return jsonResponse(404, { ok: false, error: "unknown_ticker" });
+      if (venue === "stellar_coming_soon") {
+        return jsonResponse(400, { ok: false, error: "stellar_coming_soon" });
+      }
+
+      // 1. Live Pyth Hermes XLM/USD
+      let xlmPriceUsd = 0.28;
+      let xlmSource = "reference";
+      try {
+        const pythRes = await fetch(
+          `https://hermes.pyth.network/v2/updates/price/latest?ids[]=${PYTH_XLM_USD_ID}`,
+          { signal: AbortSignal.timeout(4_500), cache: "no-store" },
+        );
+        if (pythRes.ok) {
+          const pyth = (await pythRes.json()) as { parsed?: Array<{ price?: { price?: string; expo?: number } }> };
+          const p = pyth.parsed?.[0]?.price;
+          if (p?.price && typeof p.expo === "number") {
+            const val = Number(p.price) * 10 ** p.expo;
+            if (Number.isFinite(val) && val > 0) {
+              xlmPriceUsd = val;
+              xlmSource = "pyth-hermes";
+            }
+          }
+        }
+      } catch {
+        // Fallback reference
+      }
+
+      // 2. Live Circle Iris forwarding fee (Domain 27 -> Base 6 or Solana 5)
+      const destDomain = venue === "solana_xstocks" ? 5 : 6;
+      let forwardFeeUsd = venue === "solana_xstocks" ? 0.15 : 0.05;
+      try {
+        const irisRes = await fetch(`${STELLAR_MAINNET_CCTP.irisApiBase}/v2/burn/USDC/fees/27/${destDomain}`, {
+          headers: { Accept: "application/json" },
+          signal: AbortSignal.timeout(4_500),
+          cache: "no-store",
+        });
+        if (irisRes.ok) {
+          const fees = (await irisRes.json()) as Array<{ minimumFee?: number; forwardFee?: { low?: number; med?: number } }>;
+          const f = fees?.[0]?.forwardFee?.med ?? fees?.[0]?.forwardFee?.low;
+          if (typeof f === "number" && Number.isFinite(f) && f >= 0) {
+            forwardFeeUsd = Number((f / 1_000_000).toFixed(6));
+          }
+        }
+      } catch {
+        // Fallback estimate
+      }
+
+      const live = await fetchLiveMultiVenuePrices();
+      const stockPriceUsd = Number(
+        (venue === "base_mainnet" ? live.baseUsd[ticker] : live.solanaUsd[ticker]) ??
+          live.solanaUsd[ticker] ??
+          live.baseUsd[ticker] ??
+          meta.referenceUsd,
+      );
+
+      const quote = computeCrossChainStockQuote({
+        venue,
+        ticker,
+        payAsset,
+        payAmount,
+        xlmPriceUsd,
+        stockPriceUsd,
+        forwardFeeUsd,
+      });
+
+      return jsonResponse(200, {
+        ok: true,
+        quote,
+        xlmPriceUsd,
+        xlmSource,
+        cctpEntryContractId: process.env.STELLAR_CCTP_ENTRY_CONTRACT_ID ?? null,
+        circleTokenMessenger: STELLAR_MAINNET_CCTP.tokenMessengerMinter,
+        circleUsdcSac: STELLAR_MAINNET_CCTP.usdcSac,
+      });
+    }
+
+    // 1c. Live Circle Iris CCTP V2 Burn Attestation & Forwarding Tracker
+    if (path === "/api/cctp/status" && request.method === "GET") {
+      const txHash = new URL(request.url).searchParams.get("txHash")?.trim() ?? "";
+      if (!/^[a-fA-F0-9]{64}$/.test(txHash)) {
+        return jsonResponse(400, { ok: false, error: "bad_tx_hash" });
+      }
+      try {
+        const irisRes = await fetch(
+          `${STELLAR_MAINNET_CCTP.irisApiBase}/v2/messages/27?transactionHash=${txHash}`,
+          { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(6_000), cache: "no-store" },
+        );
+        if (!irisRes.ok) {
+          return jsonResponse(200, { ok: true, txHash, status: "pending", messages: [] });
+        }
+        const data = (await irisRes.json()) as { messages?: unknown[] };
+        return jsonResponse(200, {
+          ok: true,
+          txHash,
+          status: Array.isArray(data.messages) && data.messages.length > 0 ? "found" : "pending",
+          messages: data.messages ?? [],
+        });
+      } catch {
+        return jsonResponse(502, { ok: false, error: "iris_unavailable" });
+      }
+    }
+
+    // 1d. Native Stellar SDEX XLM -> Circle USDC swap XDR builder (Parallax zero-custody entry step)
+    if (path === "/api/cctp/prepare-xlm-swap" && request.method === "POST") {
+      const b = (await readCappedJson(request)) as {
+        sender?: unknown;
+        xlmAmount?: unknown;
+        minUsdcOut?: unknown;
+      } | null;
+      const sender = typeof b?.sender === "string" ? b.sender.trim() : "";
+      const xlmAmount = Number(b?.xlmAmount);
+      const minUsdcOut = Number(b?.minUsdcOut);
+      if (!StrKey.isValidEd25519PublicKey(sender) || !Number.isFinite(xlmAmount) || xlmAmount <= 0 || !Number.isFinite(minUsdcOut) || minUsdcOut <= 0) {
+        return jsonResponse(400, { ok: false, error: "bad_swap_params" });
+      }
+      const isMainnet = passphrase.startsWith("Public");
+      const horizonBase = isMainnet ? "https://horizon.stellar.org" : "https://horizon-testnet.stellar.org";
+      const usdcAsset = new Asset("USDC", STELLAR_MAINNET_CCTP.usdcIssuer);
+      try {
+        const acctRes = await fetch(`${horizonBase}/accounts/${sender}`, {
+          headers: { Accept: "application/json" },
+          signal: AbortSignal.timeout(6_000),
+        });
+        if (!acctRes.ok) {
+          return jsonResponse(400, { ok: false, error: "sender_account_not_found" });
+        }
+        const acct = (await acctRes.json()) as {
+          sequence?: string;
+          balances?: Array<{ asset_code?: string; asset_issuer?: string }>;
+        };
+        const hasUsdcTrustline = (acct.balances ?? []).some(
+          (bal) => bal.asset_code === "USDC" && bal.asset_issuer === STELLAR_MAINNET_CCTP.usdcIssuer,
+        );
+        const server = new rpc.Server(rpcUrl);
+        const sourceAccount = await server.getAccount(sender);
+        const txBuilder = new TransactionBuilder(sourceAccount, {
+          fee: "100000",
+          networkPassphrase: passphrase,
+        });
+        if (!hasUsdcTrustline) {
+          txBuilder.addOperation(Operation.changeTrust({ asset: usdcAsset }));
+        }
+        txBuilder.addOperation(
+          Operation.pathPaymentStrictSend({
+            sendAsset: Asset.native(),
+            sendAmount: xlmAmount.toFixed(7),
+            destination: sender,
+            destAsset: usdcAsset,
+            destMin: minUsdcOut.toFixed(7),
+            path: [],
+          }),
+        );
+        const built = txBuilder.setTimeout(300).build();
+        return jsonResponse(200, {
+          ok: true,
+          unsignedXdr: built.toXDR(),
+          networkPassphrase: passphrase,
+          addedTrustline: !hasUsdcTrustline,
+        });
+      } catch {
+        return jsonResponse(502, { ok: false, error: "swap_prepare_failed" });
+      }
     }
 
     // 2. Send or compose recipient gift email with 3-step share claim & Certificate NFT minting instructions
