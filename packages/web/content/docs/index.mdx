@@ -1,22 +1,24 @@
 ---
 title: Overview
-description: Honest overview of what ViApp ships today on Stellar Testnet, Base Mainnet, and Solana.
+description: What ViApp provides today for tokenized stock gifting and verifiable Share Certificates.
 ---
 
-ViApp is a tokenized stock gifting platform with verifiable maroon-and-gold Share Certificates. You fund a gift from **XLM or USDC**, choose a destination network (**Base Mainnet** or **Solana**, with native **Stellar** stock settlement coming soon), and send to either a **Recipient Email** or a **Compatible Wallet Address**.
+ViApp lets you gift tokenized stocks with a verifiable maroon-and-gold Share Certificate. You fund a gift from **XLM or USDC**, choose **Base Mainnet** or **Solana** (with native **Stellar** stock settlement coming soon), and deliver either via **Send to Email** or **Send to Wallet**.
 
-## Current Status (Honest Disclosure)
+## What Is Live Today
 
-- **Smart Contract Vault:** `viapp-gift-vault` (Soroban v27, `wasm32v1-none`) is deployed on **Stellar Testnet** (`CDG2MIJEGLAIS37FXNF3KSFIQYL4VN5AUVLRLXK47SHQTHVVILPKCBD4`).
-- **Signing:** Non-custodial client-side signing via **Freighter Wallet**. There is no Google OAuth sign-in or custodial key storage.
-- **Destination Networks:** Live price quotes and strict recipient address enforcement for **Base Mainnet (`*c`)** and **Solana (`xStocks`)**. Native Stellar SAC stock settlement is marked **Coming Soon**.
-- **Certificates & IPFS:** Personalized maroon-and-gold Share Certificates engrave the share count, claim window (days claimable), and personal note directly on the certificate. Download as **SVG** or **PDF**, or pin as an NFT metadata bundle to **Pinata IPFS**.
-- **Independent Audit:** Any Share Certificate can be audited on [`/verify`](/verify) directly against Soroban `GiftVault` and local browser SHA-256 hashing.
-- **Account Portfolio:** [`/shares`](/shares) reads real on-chain Stellar Horizon balances and Soroban `GiftVault` gift history for the connected wallet — no simulated or hardcoded demo balances.
+- **Gifting Flow (`/send`):** Separate **Send to Email** (private claim link + 3-step claim & NFT minting instructions) and **Send to Wallet** configurations with strict chain compatibility checks.
+- **Networks & Stock Catalog:** Full catalog of 16 tokenized equities and ETFs on **Base Mainnet (`*c`)** and **Solana (`xStocks`)**, with uncapped custom USD gift amounts (`$1` and up).
+- **Share Certificates:** Your personal note and claim window (`7`, `30`, or `90` days) are engraved directly onto the maroon-and-gold Share Certificate. Download as **SVG** or **PDF**, or pin as an NFT bundle to **Pinata IPFS**.
+- **Account Portfolio (`/shares`):** Connect Freighter (or look up your Stellar address) to view real live account balances and historical on-chain gift records from Soroban.
+- **Independent Audit (`/verify`):** Independently verify any Share Certificate by Gift ID or dropped `.svg` file (SHA-256 computed locally in the browser and checked against Soroban `GiftVault` on Stellar Testnet).
 
-## Where to go next
+## Important Status Notice
 
-- [Getting started](/docs/getting-started): how to send a gift, claim it, and verify a certificate.
-- [FAQ](/docs/faq): straightforward answers about networks, wallets, and Testnet status.
-- [Contracts](/docs/contracts), [API](/docs/api), and [Security](/docs/security): technical reference for developers and auditors.
-- Full architecture diagrams and "How It Works" documentation live on [GitHub](https://github.com/viappToken/viapp).
+- The `GiftVault` Soroban smart contract is currently deployed on **Stellar Testnet** (`CDG2MIJEGLAIS37FXNF3KSFIQYL4VN5AUVLRLXK47SHQTHVVILPKCBD4`).
+- Signing is strictly non-custodial through **Freighter Wallet**. ViApp does not use Google sign-in or store sender private keys.
+
+## Next Pages
+
+- [Getting started](/docs/getting-started)
+- [FAQ](/docs/faq)

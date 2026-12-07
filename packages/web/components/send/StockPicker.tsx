@@ -9,164 +9,57 @@ export function isTradable(stock: Stock): boolean {
   return stock.market.open !== false;
 }
 
-/** High-contrast 38x38 inline SVG stock logos with crisp backgrounds so every emblem pops on dark surfaces. */
-export function StockLogo({ symbol, size = 38 }: { symbol: string; size?: number }) {
-  const s = symbol.toUpperCase().replace(/[BCX]$/, "");
-  const wrapStyle = {
-    width: size,
-    height: size,
-    minWidth: size,
-    borderRadius: "50%",
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    border: "1.5px solid rgba(212, 175, 106, 0.45)",
-    boxShadow: "0 2px 8px rgba(0, 0, 0, 0.35)",
-    overflow: "hidden",
-    flexShrink: 0,
-  } as const;
-
-  switch (s) {
-    case "AAPL":
-      return (
-        <span style={{ ...wrapStyle, background: "#ffffff" }} aria-hidden="true">
-          <svg viewBox="0 0 28 28" width={size} height={size} fill="none">
-            <rect width="28" height="28" rx="14" fill="#ffffff" />
-            <path
-              fill="#111111"
-              d="M17.2 20.1c-.7 1-1.4 1.9-2.4 1.9-.9 0-1.3-.6-2.4-.6s-1.5.6-2.4.6c-1 0-1.8-1-2.5-2-1.4-2-2.4-5.6-1.1-8 .7-1.2 1.9-2 3.2-2 1 0 1.9.7 2.5.7.6 0 1.7-.8 2.9-.7.6 0 2 .2 2.9 1.6-.1.1-1.7 1-1.7 3 0 2.4 2.1 3.2 2.1 3.2-.3 1.1-1.1 2.3-1.1 2.3zM15.1 9.6c.5-.6.8-1.4.7-2.3-.8 0-1.7.5-2.2 1.1-.5.5-.9 1.4-.8 2.2.9.1 1.8-.4 2.3-1z"
-            />
-          </svg>
-        </span>
-      );
-    case "NVDA":
-      return (
-        <span style={{ ...wrapStyle, background: "#142600" }} aria-hidden="true">
-          <svg viewBox="0 0 28 28" width={size} height={size} fill="none">
-            <rect width="28" height="28" rx="14" fill="#182e00" />
-            <path
-              fill="#86d900"
-              d="M14 5.5C9.3 5.5 5.5 9.3 5.5 14c0 3.5 2.1 6.5 5.2 7.8v-2.2c-1.9-1.1-3.2-3.2-3.2-5.6 0-3.6 2.9-6.5 6.5-6.5 2.4 0 4.5 1.4 5.6 3.3h2.4C20.6 8.2 17.5 5.5 14 5.5zm0 4.3c-2.3 0-4.2 1.9-4.2 4.2 0 1.7 1.1 3.2 2.6 3.9v-1.8c-.7-.4-1.1-1.2-1.1-2.1 0-1.5 1.2-2.7 2.7-2.7 1.1 0 2 .6 2.5 1.6h1.9C17.7 11.3 16 9.8 14 9.8z"
-            />
-          </svg>
-        </span>
-      );
-    case "TSLA":
-      return (
-        <span style={{ ...wrapStyle, background: "#E82127" }} aria-hidden="true">
-          <svg viewBox="0 0 28 28" width={size} height={size} fill="none">
-            <rect width="28" height="28" rx="14" fill="#E82127" />
-            <path
-              fill="#ffffff"
-              d="M14 8c2 0 4.2.3 6 1.1-.4.9-1.1 1.3-1.8 1.4-1.3-.4-2.7-.6-4.2-.6-1.5 0-2.9.2-4.2.6-.7-.1-1.4-.5-1.8-1.4C9.8 8.3 12 8 14 8zm0 3.4c1.8 0 3.7.2 5.3.9-.3.8-.9 1.1-1.5 1.2-1.2-.3-2.5-.4-3.8-.4-1.3 0-2.6.1-3.8.4-.6-.1-1.2-.4-1.5-1.2 1.6-.7 3.5-.9 5.3-.9zm-1.2 3h2.4v7.4h-2.4v-7.4z"
-            />
-          </svg>
-        </span>
-      );
-    case "MSFT":
-      return (
-        <span style={{ ...wrapStyle, background: "#ffffff" }} aria-hidden="true">
-          <svg viewBox="0 0 28 28" width={size} height={size} fill="none">
-            <rect width="28" height="28" rx="14" fill="#ffffff" />
-            <rect x="7" y="7" width="6.2" height="6.2" rx="0.8" fill="#F25022" />
-            <rect x="14.8" y="7" width="6.2" height="6.2" rx="0.8" fill="#7FBA00" />
-            <rect x="7" y="14.8" width="6.2" height="6.2" rx="0.8" fill="#00A4EF" />
-            <rect x="14.8" y="14.8" width="6.2" height="6.2" rx="0.8" fill="#FFB900" />
-          </svg>
-        </span>
-      );
-    case "AMZN":
-      return (
-        <span style={{ ...wrapStyle, background: "#232F3E" }} aria-hidden="true">
-          <svg viewBox="0 0 28 28" width={size} height={size} fill="none">
-            <rect width="28" height="28" rx="14" fill="#232F3E" />
-            <text x="14" y="16" textAnchor="middle" fill="#FFFFFF" fontSize="14" fontFamily="system-ui, sans-serif" fontWeight="800">
-              a
-            </text>
-            <path d="M8.5 19.2c3 2 8 2 11 0" stroke="#FF9900" strokeWidth="1.9" strokeLinecap="round" />
-            <path d="M19.8 18.1l.9 1.6-1.8.2" fill="#FF9900" />
-          </svg>
-        </span>
-      );
-    case "GOOGL":
-      return (
-        <span style={{ ...wrapStyle, background: "#ffffff" }} aria-hidden="true">
-          <svg viewBox="0 0 28 28" width={size} height={size} fill="none">
-            <rect width="28" height="28" rx="14" fill="#FFFFFF" />
-            <path fill="#4285F4" d="M20.4 14.2c0-.5 0-1-.1-1.5H14v2.9h3.6c-.2.9-.7 1.6-1.4 2.1v1.7h2.3c1.3-1.2 1.9-3 1.9-5.2z" />
-            <path fill="#34A853" d="M14 20.6c1.8 0 3.3-.6 4.4-1.6l-2.2-1.7c-.6.4-1.4.7-2.2.7-1.6 0-3-1.1-3.5-2.6H8.2v1.8C9.3 19.3 11.5 20.6 14 20.6z" />
-            <path fill="#FBBC05" d="M10.5 15.4c-.1-.4-.2-.9-.2-1.4s.1-1 .2-1.4v-1.8H8.2c-.5 1-.8 2-.8 3.2s.3 2.2.8 3.2l2.3-1.8z" />
-            <path fill="#EA4335" d="M14 9.9c1 0 1.8.3 2.5 1l1.9-1.9C17.3 7.9 15.8 7.3 14 7.3c-2.5 0-4.7 1.4-5.8 3.5l2.3 1.8c.5-1.5 1.9-2.7 3.5-2.7z" />
-          </svg>
-        </span>
-      );
-    case "META":
-      return (
-        <span style={{ ...wrapStyle, background: "#0081FB" }} aria-hidden="true">
-          <svg viewBox="0 0 28 28" width={size} height={size} fill="none">
-            <rect width="28" height="28" rx="14" fill="#0081FB" />
-            <path
-              fill="#ffffff"
-              d="M18.8 10.2c-1.3 0-2.5.8-3.4 2-.3.4-.6.8-.9 1.2-.5-.7-1.1-1.5-1.9-2.1-.9-.7-2-1.1-3.1-1.1-2.3 0-4.2 1.9-4.2 4.2s1.9 4.2 4.2 4.2c1.3 0 2.5-.6 3.4-1.7.4-.5.8-1 1.1-1.5.5.7 1.1 1.5 1.9 2.1.9.7 2 1.1 3.1 1.1 2.3 0 4.2-1.9 4.2-4.2s-1.9-4.2-4.4-4.2zm-9.3 6.5c-1.3 0-2.3-1-2.3-2.3s1-2.3 2.3-2.3c.8 0 1.5.4 2 1.1.4.5.8 1.2 1.2 1.8-.9 1.1-2 1.7-3.2 1.7zm9.3 0c-1.2 0-2.3-.6-3.2-1.7.4-.6.8-1.3 1.2-1.8.5-.7 1.2-1.1 2-1.1 1.3 0 2.3 1 2.3 2.3s-1 2.3-2.3 2.3z"
-            />
-          </svg>
-        </span>
-      );
-    case "SPY":
-      return (
-        <span style={{ ...wrapStyle, background: "#ffffff" }} aria-hidden="true">
-          <svg viewBox="0 0 28 28" width={size} height={size} fill="none">
-            <rect width="28" height="28" rx="14" fill="#f0faf4" />
-            <circle cx="14" cy="14" r="12" stroke="#167946" strokeWidth="1.6" />
-            <text x="14" y="16.8" textAnchor="middle" fill="#167946" fontSize="8" fontFamily="monospace" fontWeight="900">
-              SPY
-            </text>
-          </svg>
-        </span>
-      );
-    case "QQQ":
-      return (
-        <span style={{ ...wrapStyle, background: "#00338D" }} aria-hidden="true">
-          <svg viewBox="0 0 28 28" width={size} height={size} fill="none">
-            <rect width="28" height="28" rx="14" fill="#00338D" />
-            <text x="14" y="17" textAnchor="middle" fill="#FFFFFF" fontSize="8.5" fontFamily="monospace" fontWeight="900">
-              QQQ
-            </text>
-          </svg>
-        </span>
-      );
-    default:
-      return (
-        <span
-          style={{
-            ...wrapStyle,
-            background: "linear-gradient(135deg, #4a121b, #23090d)",
-            color: "#d4af6a",
-            fontWeight: 800,
-            fontSize: 15,
-          }}
-          aria-hidden="true"
-        >
-          {s.slice(0, 2)}
-        </span>
-      );
-  }
+/** Restrained, cohesive monogram badge so the stock dropdown looks institutional (no rainbow color clash). */
+export function StockLogo({ symbol, size = 32 }: { symbol: string; size?: number }) {
+  const clean = symbol.toUpperCase().replace(/[BCX]$/, "");
+  const initials = clean.slice(0, clean.length <= 3 ? clean.length : 2);
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        width: size,
+        height: size,
+        minWidth: size,
+        borderRadius: 8,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background: "#1c1c21",
+        border: "1px solid rgba(201, 164, 92, 0.32)",
+        color: "#e6d3ab",
+        fontFamily: "var(--font-mono)",
+        fontSize: Math.max(10, Math.round(size * 0.34)),
+        fontWeight: 700,
+        letterSpacing: "0.02em",
+        flexShrink: 0,
+      }}
+    >
+      {initials}
+    </span>
+  );
 }
 
 function stockCardName(stock: Stock): string {
   const sym = stock.symbol.toUpperCase().replace(/[BCX]$/, "");
-  if (sym === "SPY") return "S&P 500 ETF (SPY)";
+  if (sym === "SPY") return "S&P 500 ETF";
   if (sym === "QQQ") return "Invesco QQQ";
   if (sym === "AMZN") return "Amazon";
+  if (sym === "GLD") return "SPDR Gold ETF";
   return displayName(stock.name);
 }
 
-function tickerForVenue(stock: Stock, activeVenue?: "base_mainnet" | "solana_xstocks" | "stellar_coming_soon"): string {
+function venueInfoFor(
+  stock: Stock,
+  activeVenue?: "base_mainnet" | "solana_xstocks" | "stellar_coming_soon",
+): { ticker: string; priceUsd: number | null; isLive: boolean } {
   if (activeVenue && stock.venues) {
     const match = stock.venues.find((v) => v.venue === activeVenue);
-    if (match) return match.ticker;
+    if (match) {
+      const p = Number(match.priceUsd);
+      return { ticker: match.ticker, priceUsd: Number.isFinite(p) ? p : stock.priceUsd, isLive: match.isLive };
+    }
   }
-  return stock.symbol.toUpperCase();
+  return { ticker: stock.symbol.toUpperCase(), priceUsd: stock.priceUsd, isLive: false };
 }
 
 export function StockPicker({
@@ -174,7 +67,7 @@ export function StockPicker({
   selected,
   onSelect,
   onReload,
-  activeVenue,
+  activeVenue = "base_mainnet",
 }: {
   state: StocksState;
   selected: string | null;
@@ -207,14 +100,14 @@ export function StockPicker({
   if (state.status === "loading") {
     return (
       <div className="stock-dropdown-skeleton" aria-busy="true" aria-label="Loading stocks">
-        Loading tokenized stocks...
+        Loading stocks...
       </div>
     );
   }
   if (state.status === "failed" || state.stocks.length === 0) {
     return (
       <div className="send-soft">
-        <p className="send-note-text">Stocks could not load. Try again in a minute.</p>
+        <p className="send-note-text">Stocks could not load. Try again shortly.</p>
         <button type="button" className="send-link" onClick={onReload}>
           Reload
         </button>
@@ -223,14 +116,21 @@ export function StockPicker({
   }
 
   const now = new Date();
-  const current = state.stocks.find((s) => s.address === selected) ?? state.stocks[0]!;
-  const currentTicker = tickerForVenue(current, activeVenue);
+  const networkStocks = state.stocks.filter(
+    (s) => !s.venues || s.venues.some((v) => v.venue === activeVenue),
+  );
+  const pool = networkStocks.length > 0 ? networkStocks : state.stocks;
+  const current = pool.find((s) => s.address === selected) ?? pool[0]!;
+  const currentInfo = venueInfoFor(current, activeVenue);
+  const networkName =
+    activeVenue === "base_mainnet" ? "Base Mainnet" : activeVenue === "solana_xstocks" ? "Solana" : "Stellar";
+
   const q = searchQuery.trim().toLowerCase();
-  const visibleStocks = state.stocks.filter((stock) => {
+  const visibleStocks = pool.filter((stock) => {
     if (!q) return true;
-    const t = tickerForVenue(stock, activeVenue).toLowerCase();
+    const info = venueInfoFor(stock, activeVenue);
     return (
-      t.includes(q) ||
+      info.ticker.toLowerCase().includes(q) ||
       stock.symbol.toLowerCase().includes(q) ||
       stock.name.toLowerCase().includes(q) ||
       stockCardName(stock).toLowerCase().includes(q)
@@ -239,7 +139,12 @@ export function StockPicker({
 
   return (
     <div className="stock-dropdown" ref={containerRef}>
-      <p className="send-section-label">SELECT STOCK</p>
+      <div className="send-label-row">
+        <p className="send-section-label">STOCK</p>
+        <span className="send-label-count">
+          {pool.length} listed on {networkName}
+        </span>
+      </div>
       <button
         type="button"
         className="stock-dropdown-trigger"
@@ -248,20 +153,20 @@ export function StockPicker({
         onClick={() => setOpen((prev) => !prev)}
       >
         <div className="stock-dropdown-left">
-          <StockLogo symbol={current.symbol} size={40} />
+          <StockLogo symbol={current.symbol} size={32} />
           <div className="stock-dropdown-meta">
             <span className="stock-dropdown-name">{stockCardName(current)}</span>
-            <span className="stock-dropdown-ticker">{currentTicker}</span>
+            <span className="stock-dropdown-ticker">{currentInfo.ticker}</span>
           </div>
         </div>
         <div className="stock-dropdown-right">
           <span className="stock-dropdown-price">
-            {current.priceUsd === null ? "—" : `$${usd(current.priceUsd)}`}
+            {currentInfo.priceUsd === null ? "—" : `$${usd(currentInfo.priceUsd)}`}
           </span>
           <svg
             className={`stock-dropdown-chevron${open ? " stock-dropdown-chevron-open" : ""}`}
-            width="18"
-            height="18"
+            width="16"
+            height="16"
             viewBox="0 0 18 18"
             fill="none"
             aria-hidden="true"
@@ -269,7 +174,7 @@ export function StockPicker({
             <path
               d="M4.5 6.75L9 11.25L13.5 6.75"
               stroke="currentColor"
-              strokeWidth="2"
+              strokeWidth="1.8"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
@@ -278,12 +183,12 @@ export function StockPicker({
       </button>
 
       {open ? (
-        <div className="stock-dropdown-menu" role="listbox" aria-label="Choose a tokenized stock">
+        <div className="stock-dropdown-menu" role="listbox" aria-label={`Stocks on ${networkName}`}>
           <div className="stock-dropdown-search-wrap">
             <input
               type="text"
               className="stock-dropdown-search"
-              placeholder="Search NVIDIA, Apple, Tesla, S&P 500..."
+              placeholder={`Search all ${pool.length} stocks on ${networkName}...`}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               autoFocus
@@ -296,7 +201,7 @@ export function StockPicker({
               visibleStocks.map((stock) => {
                 const tradable = isTradable(stock);
                 const picked = stock.address === current.address;
-                const ticker = tickerForVenue(stock, activeVenue);
+                const info = venueInfoFor(stock, activeVenue);
                 return (
                   <button
                     key={stock.address}
@@ -312,18 +217,18 @@ export function StockPicker({
                     }}
                   >
                     <div className="stock-dropdown-left">
-                      <StockLogo symbol={stock.symbol} size={36} />
+                      <StockLogo symbol={stock.symbol} size={30} />
                       <div className="stock-dropdown-meta">
                         <span className="stock-dropdown-name">{stockCardName(stock)}</span>
                         <span className="stock-dropdown-ticker">
-                          {ticker}
+                          {info.ticker}
                           {tradable ? "" : ` · ${opensText(stock.market.nextOpenTime, now)}`}
                         </span>
                       </div>
                     </div>
                     <div className="stock-dropdown-right">
                       <span className="stock-dropdown-price">
-                        {stock.priceUsd === null ? "—" : `$${usd(stock.priceUsd)}`}
+                        {info.priceUsd === null ? "—" : `$${usd(info.priceUsd)}`}
                       </span>
                       {picked ? (
                         <span className="stock-dropdown-check" aria-hidden="true">

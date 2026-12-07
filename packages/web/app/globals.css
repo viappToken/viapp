@@ -1,17 +1,17 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #0e0809;
-  --bg-raised: #1a1012;
-  --ink: #f6efe6;
-  --ink-muted: #b9aea4;
-  --gold: #f2b13d;
-  --gold-deep: #c8891e;
-  --maroon: #4a1420;
-  --line: rgba(246, 239, 230, 0.12);
-  --ok: #3fb8a6;
+  --bg: #0b0b0d;
+  --bg-raised: #131316;
+  --ink: #f4f4f5;
+  --ink-muted: #9ca3af;
+  --gold: #c9a45c;
+  --gold-deep: #9e7c3b;
+  --maroon: #4a121b;
+  --line: rgba(255, 255, 255, 0.09);
+  --ok: #5b9a8b;
   --pending: #8fa3b8;
-  --error: #c46a86;
+  --error: #d46a6a;
   color-scheme: dark;
 }
 
@@ -29,15 +29,10 @@
   --color-error: var(--error);
 }
 
-/*
- * next/font sets --font-display, --font-body and --font-mono on <html> outside any cascade layer,
- * so its values win over these layered fallbacks, and the font-display, font-body and font-mono
- * utilities follow whatever next/font loaded.
- */
 @theme {
   --radius-button: 8px;
   --font-display: Georgia, "Times New Roman", serif;
-  --font-body: ui-sans-serif, system-ui, sans-serif;
+  --font-body: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 

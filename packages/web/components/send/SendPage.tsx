@@ -9,10 +9,9 @@ import {
   type FundingAsset,
   type StockPlatformVenue,
 } from "@viapp/core/src/multi-venue.js";
-import { MAX_GIFT_USD, MIN_GIFT_USD } from "@viapp/core/src/quote.js";
+import { MIN_GIFT_USD } from "@viapp/core/src/quote.js";
 import { TESTNET_PASSPHRASE } from "@viapp/core/src/trade-stellar.js";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import { Grain } from "@/components/hero/Grain";
 import { SiteNav } from "@/components/nav/SiteNav";
 import { displayName, useStocks } from "@/lib/stocks";
 import { CallSheet } from "./CallSheet";
@@ -24,42 +23,22 @@ import { MyGifts } from "./MyGifts";
 import { Preview } from "./Preview";
 import { newSheet } from "./rows";
 import { advanceRun, SendGiftError, stopRun, type Run } from "./run";
-import { ConnectRow, SendFields, sendHintFor, type AmountChoice, type Days, type StorageState, type WalletView } from "./SendForm";
+import { ConnectRow, SendFields, sendHintFor, type Days, type StorageState, type WalletView } from "./SendForm";
 import { isTradable } from "./StockPicker";
 import { WalletModal, type ConnectedWalletInfo } from "./WalletModal";
 import { addLink, listLinks, storageChecked } from "./storage";
 import "./send.css";
 
-const MAX_USD = Number(MAX_GIFT_USD);
 const MIN_USD = Number(MIN_GIFT_USD);
 const DEFAULT_SYMBOL = "NVDA";
-
 const nothingToWatch = () => () => undefined;
 
 type DeliveryMode = "email" | "wallet";
 
-const CHAIN_CARDS: Array<{
-  venue: StockPlatformVenue;
-  title: string;
-  subtitle: string;
-  comingSoon?: boolean;
-}> = [
-  {
-    venue: "base_mainnet",
-    title: "Base Mainnet",
-    subtitle: "Tokenized *c stocks",
-  },
-  {
-    venue: "solana_xstocks",
-    title: "Solana",
-    subtitle: "xStocks SPL tokens",
-  },
-  {
-    venue: "stellar_coming_soon",
-    title: "Stellar",
-    subtitle: "Native SAC shares",
-    comingSoon: true,
-  },
+const NETWORKS: Array<{ venue: StockPlatformVenue; label: string; comingSoon?: boolean }> = [
+  { venue: "base_mainnet", label: "Base Mainnet" },
+  { venue: "solana_xstocks", label: "Solana" },
+  { venue: "stellar_coming_soon", label: "Stellar · Soon", comingSoon: true },
 ];
 
 export function SendPage() {
@@ -70,8 +49,7 @@ export function SendPage() {
   const [deliveryMode, setDeliveryMode] = useState<DeliveryMode>("email");
   const [emailInput, setEmailInput] = useState("");
   const [walletInput, setWalletInput] = useState("");
-  const [choice, setChoice] = useState<AmountChoice>("25");
-  const [otherText, setOtherText] = useState("");
+  const [amountInput, setAmountInput] = useState("25");
   const [note, setNote] = useState("");
   const [days, setDays] = useState<Days>(30);
   const [run, setRun] = useState<Run>({ phase: "form" });
@@ -117,8 +95,8 @@ export function SendPage() {
         ok: false as const,
         message:
           deliveryMode === "email"
-            ? "Enter your recipient's email address."
-            : `Enter a valid ${selectedVenue === "base_mainnet" ? "Base Mainnet (0x...)" : "Solana"} wallet address.`,
+            ? "Enter the recipient's email address."
+            : `Enter a compatible ${selectedVenue === "base_mainnet" ? "Base Mainnet (0x...)" : "Solana"} wallet address.`,
       };
     }
     const baseCheck = validateRecipientForChain(raw, selectedVenue);
@@ -128,21 +106,21 @@ export function SendPage() {
     if (deliveryMode === "email" && baseCheck.kind !== "email") {
       return {
         ok: false as const,
-        message: "That looks like a wallet address — switch to 'Send to Wallet' to send directly to a wallet.",
+        message: "Wallet address detected — switch to Send to Wallet.",
       };
     }
     if (deliveryMode === "wallet" && baseCheck.kind !== "wallet") {
       return {
         ok: false as const,
-        message: "That looks like an email — switch to 'Send to Email' to send via email.",
+        message: "Email detected — switch to Send to Email.",
       };
     }
     return baseCheck;
   }, [activeRecipientRaw, deliveryMode, selectedVenue]);
 
-  const amountText = cleanAmount(choice === "other" ? otherText : choice);
-  const amount = Number(amountText);
-  const amountOk = Number.isFinite(amount) && amount >= MIN_USD && amount <= MAX_USD;
+  const cleanedAmount = cleanAmount(amountInput);
+  const amount = Number(cleanedAmount);
+  const amountOk = Number.isFinite(amount) && amount >= MIN_USD;
   const shares = amountOk && price !== null ? amount / price : 0;
   const connected = address !== null;
   const canSend =
@@ -199,7 +177,7 @@ export function SendPage() {
       if (!prepRes.ok || !prep.ok) {
         throw new SendGiftError(
           "prepare_failed",
-          `Could not simulate create_gift (${prep.ok ? "" : prep.error ?? "rpc_error"}). Ensure your connected wallet holds ${fundingAsset}.`,
+          `Could not simulate transaction (${prep.ok ? "" : prep.error ?? "rpc_error"}). Check your Stellar Testnet wallet balance.`,
           "Nothing was spent.",
         );
       }
@@ -212,7 +190,7 @@ export function SendPage() {
       if (signed.error || !signed.signedTxXdr) {
         throw new SendGiftError(
           "wallet_declined",
-          signed.error ?? "Wallet declined signing the transaction.",
+          signed.error ?? "Wallet declined signing.",
           "Nothing was spent.",
         );
       }
@@ -229,7 +207,7 @@ export function SendPage() {
       if (!subRes.ok || !sub.ok || !sub.giftId) {
         throw new SendGiftError(
           "submit_failed",
-          `Transaction submission failed (${sub.ok ? "missing_gift_id" : sub.error ?? "chain_error"}).`,
+          `Submission failed (${sub.ok ? "missing_gift_id" : sub.error ?? "chain_error"}).`,
           "Check your wallet history on StellarExpert.",
         );
       }
@@ -263,11 +241,7 @@ export function SendPage() {
         venueLabel={venueLabel}
         fundingLabel={`FUNDED VIA ${fundingAsset}`}
         claimableDays={days}
-        recipientLabel={
-          recipientValidation.ok
-            ? `${recipientValidation.normalized} (${deliveryMode === "email" ? "Email Delivery" : "Direct Wallet"})`
-            : undefined
-        }
+        recipientLabel={recipientValidation.ok ? recipientValidation.normalized : undefined}
       />
     ) : run.phase === "sending" ? (
       <CallSheet sheet={run.sheet} stockName={stockName ?? ""} />
@@ -309,16 +283,15 @@ export function SendPage() {
       <SiteNav page="send" />
       <main className="send-main">
         <header className="send-head">
-          <p className="send-label">HOLIDAY GIFTING · VIAPP IS YOUR SANTA</p>
+          <p className="send-label">HOLIDAY GIFTING</p>
           <h1 className="send-title">
-            Give someone
-            <br />
+            Give someone{" "}
             <span className="send-title-italic" style={{ fontFamily: displayItalic.style.fontFamily }}>
               their first stock.
             </span>
           </h1>
           <p className="send-subtitle">
-            Gift real-world assets this season with a verifiable maroon-and-gold Share Certificate.
+            ViApp is your Santa for real-world assets — send tokenized shares with a verifiable Share Certificate.
           </p>
         </header>
 
@@ -327,91 +300,74 @@ export function SendPage() {
             <div className="send-form send-form-card">
               <ConnectRow wallet={wallet} />
 
-              {/* Separated Delivery Configurations: Send to Email vs Send to Wallet */}
+              {/* Compact Segmented Delivery Switch */}
               <div className="send-step-group">
-                <p className="send-section-label">HOW WOULD YOU LIKE TO SEND?</p>
-                <div className="send-delivery-tabs" role="tablist" aria-label="Delivery method">
+                <p className="send-section-label">DELIVERY</p>
+                <div className="send-segmented" role="tablist" aria-label="Delivery method">
                   <button
                     type="button"
                     role="tab"
                     aria-selected={deliveryMode === "email"}
                     onClick={() => setDeliveryMode("email")}
-                    className={`send-delivery-tab${deliveryMode === "email" ? " send-delivery-tab-active" : ""}`}
+                    className={`send-seg-btn${deliveryMode === "email" ? " send-seg-btn-active" : ""}`}
                   >
-                    <span className="send-delivery-title">Send to Email</span>
-                    <span className="send-delivery-sub">Gift link + Certificate</span>
+                    Send to Email
                   </button>
                   <button
                     type="button"
                     role="tab"
                     aria-selected={deliveryMode === "wallet"}
                     onClick={() => setDeliveryMode("wallet")}
-                    className={`send-delivery-tab${deliveryMode === "wallet" ? " send-delivery-tab-active" : ""}`}
+                    className={`send-seg-btn${deliveryMode === "wallet" ? " send-seg-btn-active" : ""}`}
                   >
-                    <span className="send-delivery-title">Send to Wallet</span>
-                    <span className="send-delivery-sub">Direct on-chain transfer</span>
+                    Send to Wallet
                   </button>
                 </div>
               </div>
 
-              {/* Pay With (XLM or USDC) */}
-              <div className="send-step-group">
-                <p className="send-section-label">PAY WITH</p>
-                <div className="send-pay-grid">
-                  {(["XLM", "USDC"] as const).map((asset) => {
-                    const active = fundingAsset === asset;
-                    return (
+              {/* Compact Pay With + Network Row */}
+              <div className="send-two-col-compact">
+                <div className="send-step-group">
+                  <p className="send-section-label">PAY WITH</p>
+                  <div className="send-segmented">
+                    {(["XLM", "USDC"] as const).map((asset) => (
                       <button
                         key={asset}
                         type="button"
                         onClick={() => setFundingAsset(asset)}
-                        className={`send-choice-card${active ? " send-choice-card-active" : ""}`}
+                        className={`send-seg-btn${fundingAsset === asset ? " send-seg-btn-active" : ""}`}
                       >
-                        <div className="send-choice-title">{asset}</div>
-                        <div className="send-choice-sub">
-                          {asset === "XLM" ? "Pay from XLM balance" : "Pay from USDC balance"}
-                        </div>
+                        {asset}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
                 </div>
-              </div>
 
-              {/* Destination Network (Base Mainnet, Solana, Stellar Coming Soon) */}
-              <div className="send-step-group">
-                <p className="send-section-label">DESTINATION NETWORK</p>
-                <div className="send-chain-grid">
-                  {CHAIN_CARDS.map((card) => {
-                    const quote = stock?.venues?.find((v) => v.venue === card.venue);
-                    const active = selectedVenue === card.venue;
-                    return (
+                <div className="send-step-group">
+                  <p className="send-section-label">NETWORK</p>
+                  <div className="send-network-pills">
+                    {NETWORKS.map((net) => (
                       <button
-                        key={card.venue}
+                        key={net.venue}
                         type="button"
-                        disabled={card.comingSoon}
+                        disabled={net.comingSoon}
                         onClick={() => {
-                          if (!card.comingSoon) setSelectedVenue(card.venue);
+                          if (!net.comingSoon) setSelectedVenue(net.venue);
                         }}
-                        className={`send-choice-card${active ? " send-choice-card-active" : ""}${card.comingSoon ? " send-choice-card-soon" : ""}`}
+                        className={`send-pill-sm${selectedVenue === net.venue ? " send-pill-sm-active" : ""}${net.comingSoon ? " send-pill-sm-disabled" : ""}`}
                       >
-                        <div className="send-choice-head">
-                          <span className="send-choice-title">{card.title}</span>
-                          {card.comingSoon ? <span className="send-soon-badge">SOON</span> : null}
-                        </div>
-                        <div className="send-choice-sub">
-                          {quote ? `${quote.ticker} · $${quote.priceUsd}` : card.subtitle}
-                        </div>
+                        {net.label}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
                 </div>
               </div>
 
-              {/* Dedicated Recipient Input for the Selected Mode */}
+              {/* Dedicated Recipient Input */}
               <div className="send-step-group">
                 {deliveryMode === "email" ? (
                   <>
-                    <p className="send-section-label">RECIPIENT EMAIL ADDRESS</p>
+                    <p className="send-section-label">RECIPIENT EMAIL</p>
                     <input
                       type="email"
                       value={emailInput}
@@ -426,28 +382,11 @@ export function SendPage() {
                             : " send-recipient-err"
                       }`}
                     />
-                    {emailInput.trim() !== "" ? (
-                      recipientValidation.ok ? (
-                        <p className="send-recipient-msg send-recipient-msg-ok">
-                          ✓ Email ready — recipient will claim their{" "}
-                          {selectedVenue === "base_mainnet" ? "Base Mainnet" : "Solana"} shares and Share Certificate.
-                        </p>
-                      ) : (
-                        <p role="alert" className="send-recipient-msg send-recipient-msg-err">
-                          ✕ {recipientValidation.message}
-                        </p>
-                      )
-                    ) : (
-                      <p className="send-hint" style={{ marginTop: 8 }}>
-                        Your recipient receives a private gift link and claims into a compatible{" "}
-                        {selectedVenue === "base_mainnet" ? "Base Mainnet" : "Solana"} wallet.
-                      </p>
-                    )}
                   </>
                 ) : (
                   <>
                     <p className="send-section-label">
-                      RECIPIENT {selectedVenue === "base_mainnet" ? "BASE MAINNET (0x...)" : "SOLANA"} WALLET ADDRESS
+                      RECIPIENT {selectedVenue === "base_mainnet" ? "BASE (0x...)" : "SOLANA"} WALLET
                     </p>
                     <input
                       type="text"
@@ -456,9 +395,9 @@ export function SendPage() {
                       placeholder={
                         selectedVenue === "base_mainnet"
                           ? "0x742d35Cc6634C0532925a3b844Bc454e4438f44e"
-                          : "Solana base58 wallet address"
+                          : "Solana wallet address"
                       }
-                      aria-label="Recipient compatible wallet address"
+                      aria-label="Recipient wallet address"
                       className={`send-recipient-input${
                         walletInput.trim() === ""
                           ? ""
@@ -467,23 +406,20 @@ export function SendPage() {
                             : " send-recipient-err"
                       }`}
                     />
-                    {walletInput.trim() !== "" ? (
-                      recipientValidation.ok ? (
-                        <p className="send-recipient-msg send-recipient-msg-ok">
-                          ✓ Verified {selectedVenue === "base_mainnet" ? "Base Mainnet (0x...)" : "Solana"} wallet address.
-                        </p>
-                      ) : (
-                        <p role="alert" className="send-recipient-msg send-recipient-msg-err">
-                          ✕ {recipientValidation.message}
-                        </p>
-                      )
-                    ) : (
-                      <p className="send-hint" style={{ marginTop: 8 }}>
-                        Only {selectedVenue === "base_mainnet" ? "Base Mainnet (0x...)" : "Solana base58"} addresses are accepted for this network.
-                      </p>
-                    )}
                   </>
                 )}
+                {activeRecipientRaw.trim() !== "" ? (
+                  <p
+                    role={recipientValidation.ok ? undefined : "alert"}
+                    className={`send-recipient-msg ${recipientValidation.ok ? "send-recipient-msg-ok" : "send-recipient-msg-err"}`}
+                  >
+                    {recipientValidation.ok
+                      ? deliveryMode === "email"
+                        ? `Ready — email will include ${selectedVenue === "base_mainnet" ? "Base Mainnet" : "Solana"} claim & mint instructions.`
+                        : `Verified ${selectedVenue === "base_mainnet" ? "Base Mainnet" : "Solana"} wallet address.`
+                      : recipientValidation.message}
+                  </p>
+                ) : null}
               </div>
 
               <SendFields
@@ -495,10 +431,8 @@ export function SendPage() {
                 onReloadStocks={() => window.location.reload()}
                 stockName={stockName}
                 price={price}
-                choice={choice}
-                otherText={otherText}
-                onChoice={setChoice}
-                onOtherText={setOtherText}
+                amountText={amountInput}
+                onAmountText={setAmountInput}
                 amount={amountOk ? amount : 0}
                 shares={shares}
                 note={note}
@@ -514,7 +448,7 @@ export function SendPage() {
             <MyGifts
               entries={links}
               canRefund={false}
-              onRefund={async () => "Expired gifts can be refunded directly on GiftVault via Stellar CLI or Freighter."}
+              onRefund={async () => "Expired gifts can be refunded directly on GiftVault via Freighter."}
               fixture={null}
             />
           </div>
@@ -528,7 +462,6 @@ export function SendPage() {
         onClose={() => setShowWalletModal(false)}
         onConnected={(info) => setConnectedWallet(info)}
       />
-      <Grain />
     </div>
   );
 }

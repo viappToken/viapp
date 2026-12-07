@@ -56,8 +56,13 @@ function safeLogo(value: unknown): string | null {
   }
 }
 
-function isValidStellarId(address: unknown): address is string {
-  return typeof address === "string" && (address.startsWith("C") || address.startsWith("G")) && address.length === 56;
+function isValidAssetId(address: unknown): address is string {
+  if (typeof address !== "string" || address.length < 16) return false;
+  return (
+    ((address.startsWith("C") || address.startsWith("G")) && address.length === 56) ||
+    /^0x[a-fA-F0-9]{40}$/.test(address) ||
+    /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)
+  );
 }
 
 function parseStocks(body: unknown): { stocks: Stock[]; priceSource: "reflector_oracle" | "live_multi_venue" | "testnet_reference" } | null {
@@ -81,7 +86,7 @@ function parseStocks(body: unknown): { stocks: Stock[]; priceSource: "reflector_
         : typeof contractId === "string"
           ? contractId
           : null;
-    if (!resolvedAddress || !isValidStellarId(resolvedAddress)) continue;
+    if (!resolvedAddress || !isValidAssetId(resolvedAddress)) continue;
     const resolvedSymbol = typeof symbol === "string" ? symbol : typeof code === "string" ? code : null;
     if (!resolvedSymbol || typeof name !== "string") continue;
     if (typeof decimals !== "number" || !Number.isInteger(decimals) || decimals < 0 || decimals > 18) continue;

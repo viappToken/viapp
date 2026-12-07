@@ -12,22 +12,22 @@
 
 /* Fumadocs colours, mapped to ViApp's tokens. Dark only. */
 @theme {
-  --color-fd-background: #0e0809;
-  --color-fd-foreground: #f6efe6;
-  --color-fd-muted: #1a1012;
-  --color-fd-muted-foreground: #b9aea4;
-  --color-fd-popover: #1a1012;
-  --color-fd-popover-foreground: #f6efe6;
-  --color-fd-card: #1a1012;
-  --color-fd-card-foreground: #f6efe6;
-  --color-fd-border: rgba(246, 239, 230, 0.12);
-  --color-fd-primary: #f2b13d;
-  --color-fd-primary-foreground: #0e0809;
-  --color-fd-secondary: #1a1012;
-  --color-fd-secondary-foreground: #f6efe6;
-  --color-fd-accent: rgba(242, 177, 61, 0.1);
-  --color-fd-accent-foreground: #f6efe6;
-  --color-fd-ring: #f2b13d;
+  --color-fd-background: #0b0b0d;
+  --color-fd-foreground: #f4f4f5;
+  --color-fd-muted: #131316;
+  --color-fd-muted-foreground: #9ca3af;
+  --color-fd-popover: #131316;
+  --color-fd-popover-foreground: #f4f4f5;
+  --color-fd-card: #131316;
+  --color-fd-card-foreground: #f4f4f5;
+  --color-fd-border: rgba(255, 255, 255, 0.09);
+  --color-fd-primary: #c9a45c;
+  --color-fd-primary-foreground: #0b0b0d;
+  --color-fd-secondary: #131316;
+  --color-fd-secondary-foreground: #f4f4f5;
+  --color-fd-accent: rgba(201, 164, 92, 0.12);
+  --color-fd-accent-foreground: #f4f4f5;
+  --color-fd-ring: #c9a45c;
 }
 
 /* The shell: one dark surface that holds the grain behind the Fumadocs layout. */

@@ -1,8 +1,8 @@
 "use client";
 
 import { MAX_NOTE_PLAINTEXT_BYTES } from "@viapp/core/src/gift.js";
-import { MAX_GIFT_USD, MIN_GIFT_USD } from "@viapp/core/src/quote.js";
-import { useEffect, useId, useRef } from "react";
+import { MIN_GIFT_USD } from "@viapp/core/src/quote.js";
+import { useId } from "react";
 import type { Stock, StocksState } from "@/lib/stocks";
 import { acceptAmountText, byteLength, clipToBytes, shortHex, truncateUnits, usd } from "./format";
 import { isTradable, StockPicker } from "./StockPicker";
@@ -15,35 +15,33 @@ export type WalletView =
   | { kind: "disconnected"; onConnect: () => void }
   | { kind: "connected"; address: string; balances: Balances | null; onDisconnect: () => void };
 
-export type AmountChoice = "1" | "5" | "10" | "25" | "100" | "other";
 export type Days = 7 | 30 | 90;
 export type StorageState = "checking" | "ok" | "blocked";
 
-const STORAGE_NOTICE = "This browser is not saving site data, so viapp cannot keep your gift link safe. Allow site data for this site or use another browser.";
+const STORAGE_NOTICE = "Allow browser storage to keep your gift link safe.";
 const CONNECT_FIRST = "Connect your wallet first.";
 const CONNECT_BUTTON_ID = "send-connect-button";
 
-/**
- * The line under a disabled send button: the first thing missing, in the order a sender would fix
- * it. A browser that cannot save the link comes first, because nothing else matters then. Nothing
- * is said while a send is running or done, or when nothing is missing.
- */
-export function sendHintFor(state: { running: boolean; storage: StorageState; connected: boolean; stock: Stock | null; amountOk: boolean }): string | null {
+export function sendHintFor(state: {
+  running: boolean;
+  storage: StorageState;
+  connected: boolean;
+  stock: Stock | null;
+  amountOk: boolean;
+}): string | null {
   if (state.running) return null;
   if (state.storage === "blocked") return STORAGE_NOTICE;
   if (!state.connected) return CONNECT_FIRST;
-  if (state.stock === null) return "Pick a stock.";
-  if (!state.amountOk) return `Choose an amount of at least $${MIN_GIFT_USD}.`;
+  if (state.stock === null) return "Select a stock.";
+  if (!state.amountOk) return `Enter an amount of at least $${MIN_GIFT_USD}.`;
   if (!isTradable(state.stock)) return "That stock's market is closed right now.";
   return null;
 }
 
-const PRESETS: readonly AmountChoice[] = ["1", "5", "10", "25", "100"];
+const QUICK_AMOUNTS = ["10", "25", "50", "100", "500"] as const;
 const LIFETIMES: readonly Days[] = [7, 30, 90];
-// Under 0.5 XLM a wallet cannot pay for the operations of a send.
 const LOW_XLM = 5_000_000n;
 
-/** Brings the Connect button to the middle of the screen and puts the keyboard on it. */
 function showConnectButton() {
   const connect = document.getElementById(CONNECT_BUTTON_ID);
   if (connect === null) return;
@@ -55,46 +53,40 @@ export function ConnectRow({ wallet }: { wallet: WalletView }) {
   if (wallet.kind === "connected") {
     const { balances } = wallet;
     return (
-      <div className="send-connect">
-        <p className="send-wallet">
-          <span>{shortHex(wallet.address)}</span>
-          {balances === null ? null : (
-            <>
-              <span className="send-wallet-dot">{" · "}</span>
-              <span>{truncateUnits(balances.usdc, 7, 2)} USDC</span>
-              <span className="send-wallet-dot">{" · "}</span>
-              <span>{truncateUnits(balances.xlm, 7, 2)} XLM</span>
-            </>
-          )}
-          <button type="button" className="send-link send-link-small send-wallet-out" onClick={wallet.onDisconnect}>
+      <div className="send-connect-compact">
+        <div className="send-wallet-row">
+          <span className="send-wallet-dot-ok" aria-hidden="true" />
+          <span className="send-wallet-addr">{shortHex(wallet.address)}</span>
+          {balances !== null ? (
+            <span className="send-wallet-bal">
+              {truncateUnits(balances.usdc, 7, 2)} USDC · {truncateUnits(balances.xlm, 7, 2)} XLM
+            </span>
+          ) : null}
+          <button type="button" className="send-disconnect-btn" onClick={wallet.onDisconnect}>
             Disconnect
           </button>
-        </p>
+        </div>
         {balances !== null && balances.xlm < LOW_XLM ? (
-          <p className="send-pending-text">You need a little XLM for network fees, under a US cent&apos;s worth.</p>
+          <p className="send-hint">Add a small amount of XLM for network fees.</p>
         ) : null}
       </div>
     );
   }
   return (
-    <div className="send-connect">
+    <div className="send-connect-compact">
       <button
         type="button"
         id={CONNECT_BUTTON_ID}
-        className="send-primary send-primary-tall"
-        disabled={false}
+        className="send-connect-btn"
         onClick={wallet.kind === "disconnected" ? wallet.onConnect : undefined}
       >
-        Connect your wallet
+        Connect Freighter Wallet
       </button>
-      <p className="send-hint">Connect your Freighter wallet on Stellar Testnet to sign.</p>
     </div>
   );
 }
 
 export type FormProps = {
-  chain?: "stellar";
-  onChainChange?: (chain: "stellar") => void;
   activeVenue?: "base_mainnet" | "solana_xstocks" | "stellar_coming_soon";
   fundingAsset?: "XLM" | "USDC";
   stocks: StocksState;
@@ -103,10 +95,8 @@ export type FormProps = {
   onReloadStocks: () => void;
   stockName: string | null;
   price: number | null;
-  choice: AmountChoice;
-  otherText: string;
-  onChoice: (choice: AmountChoice) => void;
-  onOtherText: (text: string) => void;
+  amountText: string;
+  onAmountText: (text: string) => void;
   amount: number;
   shares: number;
   note: string;
@@ -120,14 +110,9 @@ export type FormProps = {
 };
 
 export function SendFields(props: FormProps) {
-  const { choice, otherText, amount, shares, stockName, price, note, days, locked } = props;
-  const otherInput = useRef<HTMLInputElement>(null);
+  const { amountText, amount, shares, stockName, price, note, days, locked } = props;
   const noteId = useId();
   const left = MAX_NOTE_PLAINTEXT_BYTES - byteLength(note);
-
-  useEffect(() => {
-    if (choice === "other") otherInput.current?.focus();
-  }, [choice]);
 
   return (
     <fieldset className="send-fields" disabled={locked}>
@@ -139,96 +124,104 @@ export function SendFields(props: FormProps) {
         activeVenue={props.activeVenue}
       />
 
-      <div className="send-block">
-        <p className="send-section-label">AMOUNT (USD)</p>
-        <div className="send-chips" role="group" aria-label="Amount in US dollars">
-          {PRESETS.map((preset) => (
-            <button type="button" className="send-chip" key={preset} aria-pressed={choice === preset} onClick={() => props.onChoice(preset)}>
+      {/* Always-visible USD Amount Input + Quick-Fill Pills */}
+      <div className="send-step-group">
+        <div className="send-label-row">
+          <p className="send-section-label">AMOUNT (USD)</p>
+          {stockName !== null && price !== null && amount > 0 ? (
+            <span className="send-label-count">
+              ≈ {shares.toFixed(4)} {stockName}
+            </span>
+          ) : null}
+        </div>
+        <div className="send-usd-input-wrap">
+          <span className="send-usd-prefix" aria-hidden="true">
+            $
+          </span>
+          <input
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            aria-label="Gift amount in US dollars"
+            placeholder="Enter any amount (e.g. 25, 250, 1000)"
+            value={amountText}
+            onChange={(event) => {
+              const next = acceptAmountText(event.target.value);
+              if (next !== null) props.onAmountText(next);
+            }}
+            className="send-usd-input"
+          />
+          <span className="send-usd-suffix">USD</span>
+        </div>
+        <div className="send-quick-row" role="group" aria-label="Quick amount presets">
+          {QUICK_AMOUNTS.map((preset) => (
+            <button
+              type="button"
+              key={preset}
+              className={`send-pill-sm${amountText === preset ? " send-pill-sm-active" : ""}`}
+              onClick={() => props.onAmountText(preset)}
+            >
               ${preset}
             </button>
           ))}
-          {choice === "other" ? (
-            <label className="send-chip send-chip-input" data-selected="true">
-              <span aria-hidden="true">$</span>
-              <input
-                ref={otherInput}
-                className="send-chip-field"
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                aria-label="Amount in US dollars"
-                placeholder="0.00"
-                value={otherText}
-                onChange={(event) => {
-                  const next = acceptAmountText(event.target.value);
-                  if (next !== null) props.onOtherText(next);
-                }}
-              />
-            </label>
-          ) : (
-            <button type="button" className="send-chip" aria-pressed={false} onClick={() => props.onChoice("other")}>
-              Other
-            </button>
-          )}
         </div>
-        {stockName !== null && price !== null && amount > 0 ? (
-          <p className="send-hint">
-            About {shares.toFixed(4)} shares of {stockName}
-          </p>
-        ) : choice === "other" && Number(otherText) > 0 && Number(otherText) < Number(MIN_GIFT_USD) ? (
-          <p className="send-hint">A gift starts at ${MIN_GIFT_USD}.</p>
-        ) : null}
       </div>
 
-      <div className="send-block">
+      {/* Personal Note engraved on Certificate */}
+      <div className="send-step-group">
+        <div className="send-label-row">
+          <p className="send-section-label">PERSONAL NOTE (ON CERTIFICATE)</p>
+          <span className="send-label-count" id={noteId}>
+            {left} left
+          </span>
+        </div>
         <textarea
-          className="send-textarea"
-          rows={3}
+          className="send-textarea-compact"
+          rows={2}
           value={note}
-          placeholder="Write them a note. Only they can read it."
-          aria-label="A note for the person you are gifting"
+          placeholder="Write a personal dedication printed directly on their Share Certificate..."
+          aria-label="Personal note printed on the certificate"
           aria-describedby={noteId}
           onChange={(event) => props.onNote(clipToBytes(event.target.value, MAX_NOTE_PLAINTEXT_BYTES))}
         />
-        <p className="send-counter" id={noteId}>
-          {left} left
-        </p>
       </div>
 
-      <div className="send-block">
-        <p className="send-section-label">DAYS CLAIMABLE (PRINTED ON CERTIFICATE)</p>
-        <div className="send-chips" role="group" aria-label="How long the gift lasts">
+      {/* Claim Window */}
+      <div className="send-step-group">
+        <p className="send-section-label">DAYS CLAIMABLE</p>
+        <div className="send-days-row" role="group" aria-label="Days claimable">
           {LIFETIMES.map((option) => (
-            <button type="button" className="send-chip" key={option} aria-pressed={days === option} onClick={() => props.onDays(option)}>
+            <button
+              type="button"
+              key={option}
+              className={`send-pill-sm${days === option ? " send-pill-sm-active" : ""}`}
+              onClick={() => props.onDays(option)}
+            >
               {option} days
             </button>
           ))}
         </div>
-        <p className="send-hint">If they don&apos;t open it in time, you can take it back.</p>
       </div>
 
-      <dl className="send-summary">
-        <div className="send-summary-row">
-          <dt>THE SHARE</dt>
-          <dd>
-            ${amount > 0 ? usd(amount) : "0.00"} ({props.fundingAsset ?? "XLM"} on Stellar)
-          </dd>
+      {/* Restrained Summary */}
+      <div className="send-summary-compact">
+        <div className="send-summary-line">
+          <span>Gift value</span>
+          <strong>
+            ${amount > 0 ? usd(amount) : "0.00"} ({props.fundingAsset ?? "XLM"})
+          </strong>
         </div>
-        <div className="send-summary-row">
-          <dt>GIFT WRAP</dt>
-          <dd>$0.05 (x402)</dd>
+        <div className="send-summary-line">
+          <span>Network fee</span>
+          <span>&lt; $0.01 XLM</span>
         </div>
-        <div className="send-summary-row">
-          <dt>NETWORK FEES</dt>
-          <dd>under a cent of XLM</dd>
-        </div>
-      </dl>
+      </div>
 
-      <button type="button" className="send-primary send-primary-tall" disabled={!props.canSend} onClick={props.onSend}>
-        Send the gift
+      <button type="button" className="send-submit-btn" disabled={!props.canSend} onClick={props.onSend}>
+        Send Stock Gift
       </button>
       {props.hint === null ? null : (
-        <p className="send-hint" role="status">
+        <p className="send-hint-inline" role="status">
           {props.hint === CONNECT_FIRST ? (
             <button type="button" className="send-hint-button" onClick={showConnectButton}>
               {props.hint}

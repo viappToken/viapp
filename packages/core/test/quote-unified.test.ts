@@ -11,8 +11,9 @@ describe("Stellar Quote and Stocks routing", () => {
     expect(res.status).toBe(200);
     expect(res.body.chain).toBe("stellar");
     expect(res.body.priceSource).toBe("testnet_reference");
-    expect(res.body.stocks.length).toBe(9);
+    expect(res.body.stocks.length).toBeGreaterThanOrEqual(9);
     expect(res.body.stocks.find((s) => s.code === "AAPL")).toBeDefined();
+    expect(res.body.stocks.find((s) => s.code === "COIN")).toBeDefined();
   });
 
   it("routes handleQuote to Stellar for valid tickers", async () => {

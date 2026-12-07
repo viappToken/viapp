@@ -2,10 +2,8 @@
 
 import Link from "next/link";
 import { VMark } from "@/components/hero/VMark";
-import { addressUrl, shortHex, sourceUrl, STELLAR_VAULT_ID } from "@/lib/proof";
+import { addressUrl, shortHex, STELLAR_VAULT_ID } from "@/lib/proof";
 import "./sections.css";
-
-const GITHUB_URL = "https://github.com/viappToken/viapp";
 
 /**
  * Compact, single-box footer placed cleanly at the bottom of the landing page.
@@ -30,13 +28,7 @@ export function Credits() {
             <Link href="/verify" prefetch={false}>Verify</Link>
             <Link href="/docs" prefetch={false}>Docs</Link>
             <a href={addressUrl(STELLAR_VAULT_ID)} target="_blank" rel="noopener noreferrer">
-              Contract ({shortHex(STELLAR_VAULT_ID)})
-            </a>
-            <a href={sourceUrl(STELLAR_VAULT_ID)} target="_blank" rel="noopener noreferrer">
-              Explorer
-            </a>
-            <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
-              GitHub
+              Vault ({shortHex(STELLAR_VAULT_ID)})
             </a>
           </nav>
         </div>

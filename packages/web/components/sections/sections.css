@@ -1127,14 +1127,14 @@
 }
 
 .viapp-footer-box {
-  padding: 16px 20px;
-  border-radius: 12px;
-  border: 1px solid rgba(212, 175, 106, 0.24);
-  background: rgba(22, 14, 15, 0.9);
+  padding: 14px 18px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #121215;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   text-align: center;
 }
 

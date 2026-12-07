@@ -1,4 +1,9 @@
-import { buildVenueQuotesForStock, fetchLiveMultiVenuePrices, type VenueQuote } from "./multi-venue.js";
+import {
+  buildVenueQuotesForStock,
+  fetchLiveMultiVenuePrices,
+  MULTI_VENUE_EQUITY_MAP,
+  type VenueQuote,
+} from "./multi-venue.js";
 import { getStellarStocks, type StellarStock } from "./stocks-stellar.js";
 import { TESTNET_PASSPHRASE } from "./trade-stellar.js";
 
@@ -28,24 +33,50 @@ export async function handleStocks(opts?: {
 }): Promise<StocksResponse> {
   const passphrase = opts?.networkPassphrase ?? process.env.STELLAR_NETWORK_PASSPHRASE ?? TESTNET_PASSPHRASE;
   const isMainnet = passphrase.startsWith("Public Global Stellar Network");
-  const baseStocks = getStellarStocks(passphrase);
+  const stellarStocks = getStellarStocks(passphrase);
+  const stellarByCode = new Map(stellarStocks.map((s) => [s.code.toUpperCase(), s]));
 
   const live = opts?.skipLiveFetch
     ? { baseUsd: {}, solanaUsd: {} }
     : await fetchLiveMultiVenuePrices();
 
   let anyLive = false;
-  const stocks: MultiVenueStock[] = baseStocks.map((s) => {
-    const venues = buildVenueQuotesForStock(s.code, s.contractId, s.priceUsd, live);
+  const stocks: MultiVenueStock[] = [];
+
+  for (const [code, meta] of Object.entries(MULTI_VENUE_EQUITY_MAP)) {
+    const existing = stellarByCode.get(code);
+    const venues = buildVenueQuotesForStock(
+      code,
+      existing?.contractId ?? null,
+      existing?.priceUsd ?? meta.referenceUsd,
+      live,
+    );
     const liveVenue = venues.find((v) => v.isLive);
     if (liveVenue) anyLive = true;
-    return {
-      ...s,
-      priceUsd: liveVenue?.priceUsd ?? s.priceUsd,
-      priceSource: liveVenue ? "reflector_oracle" : "testnet_reference",
-      venues,
-    };
-  });
+
+    if (existing) {
+      stocks.push({
+        ...existing,
+        priceUsd: liveVenue?.priceUsd ?? existing.priceUsd,
+        priceSource: liveVenue ? "reflector_oracle" : "testnet_reference",
+        venues,
+      });
+    } else {
+      const primaryAddr = meta.base?.contract ?? meta.solana?.mint ?? code;
+      stocks.push({
+        code,
+        symbol: code,
+        name: meta.name,
+        issuer: primaryAddr,
+        contractId: primaryAddr,
+        decimals: 7,
+        priceUsd: liveVenue?.priceUsd ?? meta.referenceUsd,
+        priceSource: liveVenue ? "reflector_oracle" : "testnet_reference",
+        market: { open: true, nextOpenTime: null },
+        venues,
+      });
+    }
+  }
 
   return {
     status: 200,

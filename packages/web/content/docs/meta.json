@@ -3,10 +3,6 @@
   "pages": [
     "index",
     "getting-started",
-    "faq",
-    "---Reference---",
-    "contracts",
-    "api",
-    "security"
+    "faq"
   ]
 }

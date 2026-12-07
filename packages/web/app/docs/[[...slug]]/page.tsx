@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle, PageFooter } from "fumadocs-ui/layouts/notebook/page";
-import { EditLink } from "@/components/docs/EditLink";
 import { getMDXComponents } from "@/components/docs/mdx-components";
 import { source } from "@/lib/source";
 
@@ -15,12 +14,7 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
     <DocsPage
       toc={page.data.toc}
       footer={{
-        component: (
-          <>
-            <PageFooter />
-            <EditLink path={page.path} />
-          </>
-        ),
+        component: <PageFooter />,
       }}
     >
       <DocsTitle>{page.data.title}</DocsTitle>
