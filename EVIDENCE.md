@@ -33,3 +33,14 @@ Every contract, IPFS ciphertext pin, and settlement transaction below was execut
 ## 4. Mainnet Deployment Status
 
 - `.deployments/mainnet.json` is staged for Stellar Mainnet deployment of both `LandDeedVault` and `GiftVault` (requiring ~25–40 XLM in the Mainnet deployer/relayer accounts).
+
+
+## Soroban v27 `ViAppCctpEntry` (Parallax-Ported Cross-Chain Testnet Rail)
+
+| Item | Verified Value |
+|---|---|
+| Contract ID (Stellar Testnet) | [`CCJHRLQF4UND4CVZOZXUSJQZJLH2JG3IQLP7KBKQLVLPLWSCISFTF7J7`](https://stellar.expert/explorer/testnet/contract/CCJHRLQF4UND4CVZOZXUSJQZJLH2JG3IQLP7KBKQLVLPLWSCISFTF7J7) |
+| WASM Hash (`wasm32v1-none`, `16,570 bytes`) | `fa53fdfab38cbfd6bd181ad7f02af9de0ad8d8dcd466496a5d6a60e43b6163ea` |
+| Enabled Cross-Chain Domains | Domain `6` (Base Sepolia, EVM-style) · Domain `5` (Solana Devnet) |
+| Live On-Chain `quote(25 USDC, Base Sepolia)` | `{"amount":"250000000","fee":"3000000","forward_fee":"500000","forwarded":true,"net_burned":"247000000","remainder":"0","wrapper_take":"2500000"}` |
+| Manifest | [`.deployments/testnet.json`](.deployments/testnet.json) |

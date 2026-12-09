@@ -36,8 +36,8 @@ const nothingToWatch = () => () => undefined;
 type DeliveryMode = "email" | "wallet";
 
 const NETWORKS: Array<{ venue: StockPlatformVenue; label: string; comingSoon?: boolean }> = [
-  { venue: "base_mainnet", label: "Base Mainnet" },
-  { venue: "solana_xstocks", label: "Solana" },
+  { venue: "base_mainnet", label: "Base Sepolia (Testnet)" },
+  { venue: "solana_xstocks", label: "Solana Devnet (Testnet)" },
   { venue: "stellar_coming_soon", label: "Stellar · Soon", comingSoon: true },
 ];
 
@@ -56,6 +56,43 @@ export function SendPage() {
   const [listsTick, setListsTick] = useState(0);
   const [connectedWallet, setConnectedWallet] = useState<ConnectedWalletInfo | null>(null);
   const [showWalletModal, setShowWalletModal] = useState(false);
+  const [testEmailStatus, setTestEmailStatus] = useState<string | null>(null);
+  const [testEmailBusy, setTestEmailBusy] = useState(false);
+
+  const sendTestEmail = async () => {
+    if (!recipientValidation.ok || deliveryMode !== "email" || !stock) return;
+    setTestEmailBusy(true);
+    setTestEmailStatus(null);
+    try {
+      const res = await window.fetch("/api/gift/email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          recipientEmail: recipientValidation.normalized,
+          claimLink: `${window.location.origin}/verify?giftId=1`,
+          stockName: stockName ?? stock.symbol,
+          symbol: activeVenueQuote?.ticker ?? stock.symbol,
+          shares: shares > 0 ? shares.toFixed(4) : "0.1800",
+          amountUsd: amountOk ? amount.toFixed(2) : "25.00",
+          chainLabel: selectedVenue === "base_mainnet" ? "Base Sepolia (Testnet)" : "Solana Devnet (Testnet)",
+          claimableDays: days,
+          note,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; mode?: string; id?: string; templateSource?: string; error?: string };
+      if (!res.ok || !data.ok) {
+        setTestEmailStatus(`Email failed: ${data.error ?? "unknown_error"}`);
+      } else if (data.mode === "sent") {
+        setTestEmailStatus(`✓ Email sent via Resend (ID: ${data.id ?? "ok"}, template: ${data.templateSource ?? "supabase"}).`);
+      } else {
+        setTestEmailStatus("Resend sandbox only delivers to your verified Resend account email — add a custom domain in Resend to send to any address.");
+      }
+    } catch {
+      setTestEmailStatus("Network error testing email delivery.");
+    } finally {
+      setTestEmailBusy(false);
+    }
+  };
 
   const storage: StorageState = useSyncExternalStore(
     nothingToWatch,
@@ -415,10 +452,27 @@ export function SendPage() {
                   >
                     {recipientValidation.ok
                       ? deliveryMode === "email"
-                        ? `Ready — email will include ${selectedVenue === "base_mainnet" ? "Base Mainnet" : "Solana"} claim & mint instructions.`
-                        : `Verified ${selectedVenue === "base_mainnet" ? "Base Mainnet" : "Solana"} wallet address.`
+                        ? `Ready — email will include ${selectedVenue === "base_mainnet" ? "Base Sepolia" : "Solana Devnet"} claim & mint instructions.`
+                        : `Verified ${selectedVenue === "base_mainnet" ? "Base Sepolia (0x...)" : "Solana Devnet"} wallet address.`
                       : recipientValidation.message}
                   </p>
+                ) : null}
+                {deliveryMode === "email" && recipientValidation.ok ? (
+                  <div style={{ marginTop: 8 }}>
+                    <button
+                      type="button"
+                      disabled={testEmailBusy}
+                      onClick={() => void sendTestEmail()}
+                      className="send-pill-sm"
+                    >
+                      {testEmailBusy ? "Sending via Resend..." : "Send Test Gift Email (Resend)"}
+                    </button>
+                    {testEmailStatus ? (
+                      <p style={{ margin: "6px 0 0", fontSize: 12, color: testEmailStatus.startsWith("✓") ? "#8cc5b7" : "#c9a45c" }}>
+                        {testEmailStatus}
+                      </p>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
 

@@ -78,5 +78,16 @@
       "docHashHex": "3cbc2479894c884a7045a2fa163ae665810744fa580dc869afd8ec2f121b4c54",
       "encryptedCid": "bafkreighaekgq2wxep4sw2pwu2rxqt7z7h3x2ifrvbz75uvudbuwumwuau"
     }
+  },
+  "cctpEntry": {
+    "contractId": "CCJHRLQF4UND4CVZOZXUSJQZJLH2JG3IQLP7KBKQLVLPLWSCISFTF7J7",
+    "wasmHash": "fa53fdfab38cbfd6bd181ad7f02af9de0ad8d8dcd466496a5d6a60e43b6163ea",
+    "usdcSac": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "tokenMessenger": "CBNVUPC44B2JWP3MUSC2VIGRLT2WA6EM4L657HCTXISVFIQ33XMURETI",
+    "domainsEnabled": [
+      6,
+      5
+    ],
+    "deployedAt": "2026-12-09T00:11:54.652Z"
   }
 }

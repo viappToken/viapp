@@ -9,6 +9,7 @@ import "./nav.css";
 const NAV_ITEMS = [
   { href: "/", label: "Home" },
   { href: "/send", label: "Send a Stock Gift" },
+  { href: "/deeds", label: "Real Estate" },
   { href: "/shares", label: "My Shares" },
   { href: "/verify", label: "Verify" },
   { href: "/docs", label: "Docs" },
