@@ -8,16 +8,19 @@ import {
   rpc,
   StrKey,
   TransactionBuilder,
+  xdr,
 } from "@stellar/stellar-sdk";
 import type { NextRequest } from "next/server";
 import { handleClaim } from "@viapp/core/src/claim.js";
 import { parseGiftId } from "@viapp/core/src/gift.js";
 import {
   computeCrossChainStockQuote,
+  encodeEvmRecipient32,
   fetchLiveMultiVenuePrices,
   MULTI_VENUE_EQUITY_MAP,
   PYTH_XLM_USD_ID,
   STELLAR_MAINNET_CCTP,
+  STELLAR_TESTNET_CCTP,
   validateRecipientForChain,
   type FundingAsset,
   type StockPlatformVenue,
@@ -221,34 +224,74 @@ async function handle(request: NextRequest): Promise<Response> {
         forwardFeeUsd,
       });
 
+      const isMainnet = passphrase.startsWith("Public");
+      const cctpCfg = isMainnet ? STELLAR_MAINNET_CCTP : STELLAR_TESTNET_CCTP;
+
       return jsonResponse(200, {
         ok: true,
+        network: isMainnet ? "mainnet" : "testnet",
         quote,
         xlmPriceUsd,
         xlmSource,
-        cctpEntryContractId: process.env.STELLAR_CCTP_ENTRY_CONTRACT_ID ?? null,
-        circleTokenMessenger: STELLAR_MAINNET_CCTP.tokenMessengerMinter,
-        circleUsdcSac: STELLAR_MAINNET_CCTP.usdcSac,
+        cctpEntryContractId:
+          process.env.STELLAR_CCTP_ENTRY_CONTRACT_ID ??
+          (isMainnet ? null : STELLAR_TESTNET_CCTP.cctpEntry),
+        circleTokenMessenger: cctpCfg.tokenMessengerMinter,
+        circleUsdcSac: cctpCfg.usdcSac,
       });
     }
 
-    // 1c. Live Circle Iris CCTP V2 Burn Attestation & Forwarding Tracker
+    // 1c. Live Circle Iris + Soroban RPC CCTP V2 Burn Attestation & Forwarding Tracker
     if (path === "/api/cctp/status" && request.method === "GET") {
       const txHash = new URL(request.url).searchParams.get("txHash")?.trim() ?? "";
       if (!/^[a-fA-F0-9]{64}$/.test(txHash)) {
         return jsonResponse(400, { ok: false, error: "bad_tx_hash" });
       }
+      const isMainnet = passphrase.startsWith("Public");
+      const cctpCfg = isMainnet ? STELLAR_MAINNET_CCTP : STELLAR_TESTNET_CCTP;
+
+      // On Testnet, verify Soroban RPC confirmation directly (since Testnet uses MockCctpMessenger)
+      if (!isMainnet) {
+        try {
+          const server = new rpc.Server(rpcUrl);
+          const tx = await server.getTransaction(txHash);
+          if (tx.status === "SUCCESS") {
+            return jsonResponse(200, {
+              ok: true,
+              network: "testnet",
+              txHash,
+              status: "confirmed",
+              ledger: tx.ledger,
+              explorerUrl: `https://stellar.expert/explorer/testnet/tx/${txHash}`,
+              messages: [],
+            });
+          }
+          if (tx.status === "FAILED") {
+            return jsonResponse(200, { ok: true, network: "testnet", txHash, status: "failed", messages: [] });
+          }
+        } catch {
+          // Fall through to Circle Iris Sandbox lookup
+        }
+      }
+
       try {
         const irisRes = await fetch(
-          `${STELLAR_MAINNET_CCTP.irisApiBase}/v2/messages/27?transactionHash=${txHash}`,
+          `${cctpCfg.irisApiBase}/v2/messages/27?transactionHash=${txHash}`,
           { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(6_000), cache: "no-store" },
         );
         if (!irisRes.ok) {
-          return jsonResponse(200, { ok: true, txHash, status: "pending", messages: [] });
+          return jsonResponse(200, {
+            ok: true,
+            network: isMainnet ? "mainnet" : "testnet",
+            txHash,
+            status: "pending",
+            messages: [],
+          });
         }
         const data = (await irisRes.json()) as { messages?: unknown[] };
         return jsonResponse(200, {
           ok: true,
+          network: isMainnet ? "mainnet" : "testnet",
           txHash,
           status: Array.isArray(data.messages) && data.messages.length > 0 ? "found" : "pending",
           messages: data.messages ?? [],
@@ -272,8 +315,9 @@ async function handle(request: NextRequest): Promise<Response> {
         return jsonResponse(400, { ok: false, error: "bad_swap_params" });
       }
       const isMainnet = passphrase.startsWith("Public");
+      const cctpCfg = isMainnet ? STELLAR_MAINNET_CCTP : STELLAR_TESTNET_CCTP;
       const horizonBase = isMainnet ? "https://horizon.stellar.org" : "https://horizon-testnet.stellar.org";
-      const usdcAsset = new Asset("USDC", STELLAR_MAINNET_CCTP.usdcIssuer);
+      const usdcAsset = new Asset("USDC", cctpCfg.usdcIssuer);
       try {
         const acctRes = await fetch(`${horizonBase}/accounts/${sender}`, {
           headers: { Accept: "application/json" },
@@ -287,7 +331,7 @@ async function handle(request: NextRequest): Promise<Response> {
           balances?: Array<{ asset_code?: string; asset_issuer?: string }>;
         };
         const hasUsdcTrustline = (acct.balances ?? []).some(
-          (bal) => bal.asset_code === "USDC" && bal.asset_issuer === STELLAR_MAINNET_CCTP.usdcIssuer,
+          (bal) => bal.asset_code === "USDC" && bal.asset_issuer === cctpCfg.usdcIssuer,
         );
         const server = new rpc.Server(rpcUrl);
         const sourceAccount = await server.getAccount(sender);
@@ -311,12 +355,104 @@ async function handle(request: NextRequest): Promise<Response> {
         const built = txBuilder.setTimeout(300).build();
         return jsonResponse(200, {
           ok: true,
+          network: isMainnet ? "mainnet" : "testnet",
+          usdcIssuer: cctpCfg.usdcIssuer,
           unsignedXdr: built.toXDR(),
           networkPassphrase: passphrase,
           addedTrustline: !hasUsdcTrustline,
         });
       } catch {
         return jsonResponse(502, { ok: false, error: "swap_prepare_failed" });
+      }
+    }
+
+    // 1e. Prepare unsigned ViAppCctpEntry.buy_stock_cross_chain XDR (Parallax-ported CCTP burn)
+    if (path === "/api/cctp/prepare-burn" && request.method === "POST") {
+      const b = (await readCappedJson(request)) as {
+        sender?: unknown;
+        ticker?: unknown;
+        venue?: unknown;
+        usdcAmount?: unknown;
+        recipient?: unknown;
+        minShares?: unknown;
+      } | null;
+      const sender = typeof b?.sender === "string" ? b.sender.trim() : "";
+      const ticker = typeof b?.ticker === "string" ? b.ticker.trim().toUpperCase() : "NVDA";
+      const venue = (typeof b?.venue === "string" ? b.venue : "base_mainnet") as StockPlatformVenue;
+      const usdcAmount = Number(b?.usdcAmount);
+      const recipient = typeof b?.recipient === "string" ? b.recipient.trim() : "";
+      const minShares = Number(b?.minShares ?? 0);
+
+      if (!StrKey.isValidEd25519PublicKey(sender) || !MULTI_VENUE_EQUITY_MAP[ticker] || !Number.isFinite(usdcAmount) || usdcAmount < 1) {
+        return jsonResponse(400, { ok: false, error: "bad_burn_params" });
+      }
+      const isMainnet = passphrase.startsWith("Public");
+      const cctpEntryId = process.env.STELLAR_CCTP_ENTRY_CONTRACT_ID ?? (isMainnet ? null : STELLAR_TESTNET_CCTP.cctpEntry);
+      if (!cctpEntryId || !StrKey.isValidContract(cctpEntryId)) {
+        return jsonResponse(503, { ok: false, error: "cctp_entry_not_configured" });
+      }
+
+      const check = validateRecipientForChain(recipient, venue);
+      if (!check.ok || check.kind !== "wallet") {
+        return jsonResponse(400, { ok: false, error: check.ok ? "wallet_required_for_cctp" : check.code });
+      }
+
+      const isBase = venue === "base_mainnet";
+      const destinationDomain = isBase ? 6 : 5;
+      const routeMode = isBase ? 0 : 1;
+      const mintRecipientBytes = isBase
+        ? Buffer.from(encodeEvmRecipient32(check.normalized))
+        : Buffer.alloc(32, 0).fill(Buffer.from(check.normalized).subarray(0, 32));
+      const amountStroops = BigInt(Math.round(usdcAmount * 10_000_000));
+      const minSharesWad = BigInt(Math.max(1, Math.round((Number.isFinite(minShares) ? minShares : 0.0001) * 1e18)));
+      const maxFee = BigInt(isBase ? 500_000 : 1_500_000);
+      const maxWrapperFee = BigInt(Math.max(5_000_000, Math.round(usdcAmount * 0.01 * 10_000_000)));
+      const deadline = BigInt(Math.floor(Date.now() / 1000) + 3600);
+
+      try {
+        const server = new rpc.Server(rpcUrl);
+        const [sourceAccount, latestLedger] = await Promise.all([
+          server.getAccount(sender),
+          server.getLatestLedger(),
+        ]);
+        const entries: Array<[string, xdr.ScVal]> = [
+          ["amount", nativeToScVal(amountStroops, { type: "i128" })],
+          ["approval_expiration_ledger", nativeToScVal(latestLedger.sequence + 30, { type: "u32" })],
+          ["deadline", nativeToScVal(deadline, { type: "u64" })],
+          ["destination_domain", nativeToScVal(destinationDomain, { type: "u32" })],
+          ["max_fee", nativeToScVal(maxFee, { type: "i128" })],
+          ["max_wrapper_fee", nativeToScVal(maxWrapperFee, { type: "i128" })],
+          ["min_finality_threshold", nativeToScVal(1000, { type: "u32" })],
+          ["min_shares_wad", nativeToScVal(minSharesWad, { type: "i128" })],
+          ["mint_recipient", xdr.ScVal.scvBytes(mintRecipientBytes)],
+          ["route_mode", nativeToScVal(routeMode, { type: "u32" })],
+          ["ticker", nativeToScVal(ticker, { type: "symbol" })],
+          ["user", new Address(sender).toScVal()],
+        ];
+        const reqVal = xdr.ScVal.scvMap(
+          entries.map(([k, v]) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: v })),
+        );
+        const built = new TransactionBuilder(sourceAccount, {
+          fee: "200000",
+          networkPassphrase: passphrase,
+        })
+          .addOperation(new Contract(cctpEntryId).call("buy_stock_cross_chain", reqVal))
+          .setTimeout(180)
+          .build();
+        const prepared = await server.prepareTransaction(built);
+        return jsonResponse(200, {
+          ok: true,
+          network: isMainnet ? "mainnet" : "testnet",
+          cctpEntryContractId: cctpEntryId,
+          destinationDomain,
+          unsignedXdr: prepared.toXDR(),
+          networkPassphrase: passphrase,
+        });
+      } catch (err) {
+        return jsonResponse(502, {
+          ok: false,
+          error: err instanceof Error ? err.message : "cctp_burn_prepare_failed",
+        });
       }
     }
 

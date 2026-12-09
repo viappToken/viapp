@@ -83,11 +83,27 @@
     "contractId": "CCJHRLQF4UND4CVZOZXUSJQZJLH2JG3IQLP7KBKQLVLPLWSCISFTF7J7",
     "wasmHash": "fa53fdfab38cbfd6bd181ad7f02af9de0ad8d8dcd466496a5d6a60e43b6163ea",
     "usdcSac": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "usdcIssuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
     "tokenMessenger": "CBNVUPC44B2JWP3MUSC2VIGRLT2WA6EM4L657HCTXISVFIQ33XMURETI",
     "domainsEnabled": [
       6,
       5
     ],
-    "deployedAt": "2026-12-09T00:11:54.652Z"
+    "deployedAt": "2026-12-09T00:11:54.652Z",
+    "proofs": {
+      "buyer": "GC5RK562K6MDTEJDMT5KLXZBY5C2YJDA3ICPOFGHOCTH3TWQEYN4HSTY",
+      "xlmToUsdcSdexSwapTx": "9ecf0aab17e7524917d36d581aea87a094ca6550c309e368b7cdb9c6f50b7036",
+      "xlmToUsdcSdexSwapLedger": 6150430,
+      "baseSepoliaNvdaBurnTx": "1647b267abeee9d997c69b0048d8b0e8b8419cde2c88568a791fd50857a94887",
+      "baseSepoliaNvdaBurnLedger": 6150441,
+      "baseSepoliaNvdaTransferId": "3bd995e141d5b55c029488176871133c9ba06c85fa8eb4c1500bb61d6a901647",
+      "solanaDevnetAaplBurnTx": "58a5ba7af6a8bcf72de09be3f814f1790ea3b260f530b1fef2f7038fbfa12d80",
+      "solanaDevnetAaplBurnLedger": 6150442,
+      "solanaDevnetAaplTransferId": "32494035a555714f8ea655b70cd6c87833e917e3719b66237ccceb62c1fd9d5a",
+      "contractUsdcBalanceStroops": "5000000",
+      "accruedFeesStroops": "5000000",
+      "principalCustodyStroops": "0",
+      "verifiedAt": "2026-12-09T00:24:00.000Z"
+    }
   }
 }
