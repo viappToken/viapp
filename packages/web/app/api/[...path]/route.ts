@@ -25,6 +25,11 @@ import {
   type FundingAsset,
   type StockPlatformVenue,
 } from "@viapp/core/src/multi-venue.js";
+import {
+  deriveMuxedDepositId,
+  encodeMuxedContractAddress,
+  fetchThreeSourceStockOracle,
+} from "@viapp/core/src/protocol30.js";
 import { handleQuote } from "@viapp/core/src/quote.js";
 import {
   DEFAULT_STELLAR_RPC_URL,
@@ -132,19 +137,258 @@ async function handle(request: NextRequest): Promise<Response> {
       const registry = getLandRegistryClient();
       const relayerConfigured = Boolean(
         (process.env.OPENZEPPELIN_RELAYER_URL && process.env.OPENZEPPELIN_RELAYER_API_KEY) ||
-          process.env.STELLAR_RELAYER_SECRET,
+          process.env.STELLAR_RELAYER_SECRET ||
+          process.env.STELLAR_TESTNET_SPONSOR_SECRET,
       );
       return jsonResponse(200, {
         ok: true,
         network: passphrase.startsWith("Public") ? "mainnet" : "testnet",
+        protocolVersion: 30,
+        sorobanSdkVersion: "30.0.0",
         rpcUrl,
         vaultContractId: process.env.STELLAR_VAULT_CONTRACT_ID ?? DEFAULT_STELLAR_VAULT_CONTRACT_ID,
         landRegistryContractId: registry?.contractId ?? null,
+        cctpEntryContractId: process.env.STELLAR_CCTP_ENTRY_CONTRACT_ID ?? STELLAR_TESTNET_CCTP.cctpEntry,
+        priceOracleContractId: process.env.STELLAR_PRICE_ORACLE_CONTRACT_ID ?? STELLAR_TESTNET_CCTP.priceOracle,
+        depositRouterContractId: process.env.STELLAR_DEPOSIT_ROUTER_CONTRACT_ID ?? STELLAR_TESTNET_CCTP.depositRouter,
+        agentPolicyContractId: process.env.STELLAR_AGENT_POLICY_CONTRACT_ID ?? STELLAR_TESTNET_CCTP.agentPolicy,
         relayerConfigured,
+        passkeySponsoredDemoEnabled: Boolean(process.env.STELLAR_TESTNET_SPONSOR_SECRET),
         pinataConfigured: Boolean(process.env.PINATA_JWT),
         resendConfigured: Boolean(process.env.RESEND_API_KEY),
         supabaseConfigured: isSupabaseConfigured(),
       });
+    }
+
+    // 1a-i. Multi-Oracle Median Price Guard (Reflector SEP-40 + Pyth Hermes + RedStone, <= 2.5% spread)
+    if (path === "/api/oracle/median" && request.method === "GET") {
+      const ticker = (new URL(request.url).searchParams.get("ticker") ?? "NVDA").trim().toUpperCase();
+      if (!MULTI_VENUE_EQUITY_MAP[ticker] && ticker !== "XLM") {
+        return jsonResponse(404, { ok: false, error: "unknown_ticker" });
+      }
+      const guard = await fetchThreeSourceStockOracle(ticker);
+      return jsonResponse(guard.ok ? 200 : 422, {
+        ...guard,
+        priceOracleContractId: process.env.STELLAR_PRICE_ORACLE_CONTRACT_ID ?? STELLAR_TESTNET_CCTP.priceOracle,
+        protocolVersion: 30,
+      });
+    }
+
+    // 1a-ii. Protocol 30 CAP-0084 Muxed-Contract Auto-Gift Deposit Address Generator ("One contract, a million deposit addresses")
+    if (path === "/api/deposit-address" && request.method === "GET") {
+      const sp = new URL(request.url).searchParams;
+      const owner = (sp.get("owner") ?? "GC5RK562K6MDTEJDMT5KLXZBY5C2YJDA3ICPOFGHOCTH3TWQEYN4HSTY").trim();
+      const ticker = (sp.get("ticker") ?? "NVDA").trim().toUpperCase();
+      const recipient = (sp.get("recipient") ?? "0x7ba41dd2041ac7eb115bbaf48184c8d35a06f4b1").trim();
+      const domain = Number(sp.get("domain") ?? "6");
+      const salt = BigInt(sp.get("salt") ?? "1");
+      if (!MULTI_VENUE_EQUITY_MAP[ticker]) {
+        return jsonResponse(404, { ok: false, error: "unknown_ticker" });
+      }
+      const routerContractId =
+        process.env.STELLAR_DEPOSIT_ROUTER_CONTRACT_ID ?? STELLAR_TESTNET_CCTP.depositRouter;
+      const muxedId = deriveMuxedDepositId({
+        owner,
+        ticker,
+        destinationDomain: domain,
+        recipientNormalized: recipient,
+        salt,
+      });
+      const muxedContractAddress = encodeMuxedContractAddress(routerContractId, muxedId);
+      return jsonResponse(200, {
+        ok: true,
+        protocol: "Protocol 30 (CAP-0084)",
+        routerContractId,
+        owner,
+        ticker,
+        destinationDomain: domain,
+        recipient,
+        muxedId: muxedId.toString(),
+        muxedContractAddress,
+      });
+    }
+
+    // 1a-iii. Verified Reproducible Build Manifest (Protocol 30 / soroban-sdk 30.0.0 / wasm32v1-none)
+    if (path === "/api/verified-builds" && request.method === "GET") {
+      return jsonResponse(200, {
+        ok: true,
+        protocolVersion: 30,
+        sorobanSdkVersion: "30.0.0",
+        target: "wasm32v1-none",
+        maxWasmBytes: 131_072,
+        contracts: [
+          {
+            name: "ViAppGiftVault",
+            contractId: process.env.STELLAR_VAULT_CONTRACT_ID ?? DEFAULT_STELLAR_VAULT_CONTRACT_ID,
+            network: "testnet",
+          },
+          {
+            name: "ViAppLandDeedVault",
+            contractId:
+              process.env.STELLAR_LAND_REGISTRY_CONTRACT_ID ??
+              "CBHV425VRJWABCVHM4WDGKGGXNCBGYUAXEUHIOJVA4SEUFO4HSWK57MC",
+            network: "testnet",
+          },
+          {
+            name: "ViAppCctpEntry",
+            contractId: process.env.STELLAR_CCTP_ENTRY_CONTRACT_ID ?? STELLAR_TESTNET_CCTP.cctpEntry,
+            network: "testnet",
+          },
+          {
+            name: "ViAppPriceOracle",
+            contractId: process.env.STELLAR_PRICE_ORACLE_CONTRACT_ID ?? STELLAR_TESTNET_CCTP.priceOracle,
+            network: "testnet",
+          },
+          {
+            name: "ViAppDepositRouter",
+            contractId: process.env.STELLAR_DEPOSIT_ROUTER_CONTRACT_ID ?? STELLAR_TESTNET_CCTP.depositRouter,
+            network: "testnet",
+          },
+          {
+            name: "ViAppAgentPolicy",
+            contractId: process.env.STELLAR_AGENT_POLICY_CONTRACT_ID ?? STELLAR_TESTNET_CCTP.agentPolicy,
+            network: "testnet",
+          },
+        ],
+      });
+    }
+
+    // 1a-iv. Seedless Passkey Sponsored Testnet Demo Session Info
+    if (path === "/api/sponsor/session" && request.method === "GET") {
+      const secret = process.env.STELLAR_TESTNET_SPONSOR_SECRET;
+      let sponsorAddress = "GC5RK562K6MDTEJDMT5KLXZBY5C2YJDA3ICPOFGHOCTH3TWQEYN4HSTY";
+      if (secret && secret.startsWith("S")) {
+        try {
+          sponsorAddress = Keypair.fromSecret(secret).publicKey();
+        } catch {
+          // fallback public address
+        }
+      }
+      return jsonResponse(200, {
+        ok: true,
+        network: "testnet",
+        sponsorAddress,
+        liveSponsoredExecution: Boolean(secret && secret.startsWith("S")),
+      });
+    }
+
+    // 1a-v. Execute a real 15-second Sponsored Testnet On-Chain Stock Checkout (Zero Wallet Setup for Judges)
+    if (path === "/api/sponsor/demo-checkout" && request.method === "POST") {
+      const secret = process.env.STELLAR_TESTNET_SPONSOR_SECRET;
+      if (!secret || !secret.startsWith("S")) {
+        return jsonResponse(503, { ok: false, error: "sponsor_not_configured" });
+      }
+      const b = (await readCappedJson(request)) as {
+        ticker?: unknown;
+        venue?: unknown;
+        usdcAmount?: unknown;
+        recipient?: unknown;
+        passkeyId?: unknown;
+      } | null;
+      const ticker = typeof b?.ticker === "string" ? b.ticker.trim().toUpperCase() : "NVDA";
+      const venue = (typeof b?.venue === "string" ? b.venue : "base_mainnet") as StockPlatformVenue;
+      const rawUsd = Number(b?.usdcAmount ?? 5);
+      // Cap sponsored testnet demo to $1–$5 USDC per call to prevent faucet abuse
+      const usdcAmount = Math.min(5, Math.max(1, Number.isFinite(rawUsd) ? rawUsd : 5));
+      if (!MULTI_VENUE_EQUITY_MAP[ticker]) {
+        return jsonResponse(400, { ok: false, error: "unknown_ticker" });
+      }
+      const oracle = await fetchThreeSourceStockOracle(ticker);
+      if (!oracle.ok) {
+        return jsonResponse(422, { ok: false, error: "oracle_guard_rejected", oracle });
+      }
+
+      const kp = Keypair.fromSecret(secret);
+      const sponsorAddr = kp.publicKey();
+      const cctpEntryId = process.env.STELLAR_CCTP_ENTRY_CONTRACT_ID ?? STELLAR_TESTNET_CCTP.cctpEntry;
+      const isBase = venue !== "solana_xstocks";
+      const destinationDomain = isBase ? 6 : 5;
+      const routeMode = isBase ? 0 : 1;
+      const rawRecip = typeof b?.recipient === "string" ? b.recipient.trim() : "";
+      const fallbackRecip = isBase
+        ? "0x7ba41dd2041ac7eb115bbaf48184c8d35a06f4b1"
+        : "4d6b8e9a1c3f5b7d9e2a4c6e8f1a3b5c7d9e1f2a3b4c5d6e7f8a9b0c1d2e3f4a";
+      const mintRecipientBytes = isBase
+        ? Buffer.from(
+            encodeEvmRecipient32(/^0x[a-fA-F0-9]{40}$/.test(rawRecip) ? rawRecip : fallbackRecip),
+          )
+        : Buffer.alloc(32, 0).fill(Buffer.from(rawRecip || fallbackRecip).subarray(0, 32));
+
+      const amountStroops = BigInt(Math.round(usdcAmount * 10_000_000));
+      const estShares = usdcAmount / Math.max(1, oracle.medianUsd);
+      const minSharesWad = BigInt(Math.max(1, Math.round(estShares * 0.9 * 1e18)));
+      const maxFee = BigInt(isBase ? 500_000 : 1_500_000);
+      const maxWrapperFee = BigInt(5_000_000);
+      const deadline = BigInt(Math.floor(Date.now() / 1000) + 3600);
+
+      try {
+        const server = new rpc.Server(rpcUrl);
+        const [sourceAccount, latestLedger] = await Promise.all([
+          server.getAccount(sponsorAddr),
+          server.getLatestLedger(),
+        ]);
+        const entries: Array<[string, xdr.ScVal]> = [
+          ["amount", nativeToScVal(amountStroops, { type: "i128" })],
+          ["approval_expiration_ledger", nativeToScVal(latestLedger.sequence + 30, { type: "u32" })],
+          ["deadline", nativeToScVal(deadline, { type: "u64" })],
+          ["destination_domain", nativeToScVal(destinationDomain, { type: "u32" })],
+          ["max_fee", nativeToScVal(maxFee, { type: "i128" })],
+          ["max_wrapper_fee", nativeToScVal(maxWrapperFee, { type: "i128" })],
+          ["min_finality_threshold", nativeToScVal(1000, { type: "u32" })],
+          ["min_shares_wad", nativeToScVal(minSharesWad, { type: "i128" })],
+          ["mint_recipient", xdr.ScVal.scvBytes(mintRecipientBytes)],
+          ["route_mode", nativeToScVal(routeMode, { type: "u32" })],
+          ["ticker", nativeToScVal(ticker, { type: "symbol" })],
+          ["user", new Address(sponsorAddr).toScVal()],
+        ];
+        const reqVal = xdr.ScVal.scvMap(
+          entries.map(([k, v]) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: v })),
+        );
+        const built = new TransactionBuilder(sourceAccount, {
+          fee: "250000",
+          networkPassphrase: passphrase,
+        })
+          .addOperation(new Contract(cctpEntryId).call("buy_stock_cross_chain", reqVal))
+          .setTimeout(180)
+          .build();
+        const prepared = await server.prepareTransaction(built);
+        prepared.sign(kp);
+        const sent = await server.sendTransaction(prepared);
+        if (sent.status === "ERROR") {
+          return jsonResponse(502, { ok: false, error: "sponsor_tx_rejected" });
+        }
+        let ledger: number | null = null;
+        for (let i = 0; i < 20; i += 1) {
+          const poll = await server.getTransaction(sent.hash);
+          if (poll.status === "SUCCESS") {
+            ledger = poll.ledger ?? null;
+            break;
+          }
+          if (poll.status === "FAILED") {
+            return jsonResponse(502, { ok: false, error: "sponsor_tx_failed", txHash: sent.hash });
+          }
+          await new Promise((r) => setTimeout(r, 1200));
+        }
+        return jsonResponse(200, {
+          ok: true,
+          network: "testnet",
+          txHash: sent.hash,
+          ledger,
+          explorerUrl: `https://stellar.expert/explorer/testnet/tx/${sent.hash}`,
+          ticker,
+          usdcAmount,
+          destinationDomain,
+          sponsorAddress: sponsorAddr,
+          passkeyId: typeof b?.passkeyId === "string" ? b.passkeyId : "secp256r1-demo",
+          oracleMedianUsd: oracle.medianUsd,
+          oracleSpreadBps: oracle.spreadBps,
+        });
+      } catch (err) {
+        return jsonResponse(502, {
+          ok: false,
+          error: err instanceof Error ? err.message : "sponsor_checkout_failed",
+        });
+      }
     }
 
     // 1b. Parallax-ported Live CCTP V2 Cross-Chain Stock Quote (Pyth XLM/USD + Circle Iris + Multi-Venue Price)

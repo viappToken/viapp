@@ -25,3 +25,6 @@ export * from "./amounts.js";
 
 // Gift Data Structures & Key Derivations
 export * from "./gift.js";
+
+// Protocol 30 (CAP-0084 Muxed Contract Deposit Addresses + 3-Source Multi-Oracle Median Guard)
+export * from "./protocol30.js";

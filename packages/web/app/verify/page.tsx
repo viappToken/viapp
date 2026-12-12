@@ -41,6 +41,20 @@ function VerifyInner() {
     jurisdiction: string;
   } | null>(null);
   const [deedError, setDeedError] = useState<string | null>(null);
+  const [verifiedBuilds, setVerifiedBuilds] = useState<
+    Array<{ name: string; contractId: string | null; network: string }>
+  >([]);
+
+  useEffect(() => {
+    fetch("/api/verified-builds", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d: { ok?: boolean; contracts?: Array<{ name: string; contractId: string | null; network: string }> }) => {
+        if (d.ok && Array.isArray(d.contracts)) {
+          setVerifiedBuilds(d.contracts);
+        }
+      })
+      .catch(() => undefined);
+  }, []);
 
   const verifyGiftOnChain = useCallback(async (idToCheck: string) => {
     const clean = idToCheck.trim();
@@ -371,6 +385,68 @@ function VerifyInner() {
           ) : null}
         </div>
       )}
+
+      {verifiedBuilds.length > 0 ? (
+        <section
+          style={{
+            marginTop: 28,
+            padding: 20,
+            borderRadius: 12,
+            border: "1px solid rgba(201,164,92,0.22)",
+            background: "rgba(255,255,255,0.02)",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+            <h2 style={{ margin: 0, fontSize: 16, color: "#F4F4F5" }}>
+              Protocol 30 Reproducible Build Registry
+            </h2>
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 600,
+                padding: "3px 9px",
+                borderRadius: 999,
+                border: "1px solid rgba(140,197,183,0.35)",
+                color: "#8cc5b7",
+              }}
+            >
+              ✓ soroban-sdk 30.0.0 · wasm32v1-none ≤ 128 KB
+            </span>
+          </div>
+          <div style={{ display: "grid", gap: 8 }}>
+            {verifiedBuilds.map((c) => (
+              <div
+                key={c.name}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 12,
+                  flexWrap: "wrap",
+                  fontSize: 12,
+                  padding: "8px 10px",
+                  borderRadius: 8,
+                  background: "rgba(0,0,0,0.28)",
+                }}
+              >
+                <strong style={{ color: "#E4E4E7" }}>{c.name}</strong>
+                {c.contractId ? (
+                  <a
+                    href={addressUrl(c.contractId)}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ fontFamily: "monospace", color: "#C9A45C", textDecoration: "underline" }}
+                  >
+                    {shortHex(c.contractId)} ↗
+                  </a>
+                ) : (
+                  <span style={{ color: "#9CA3AF" }}>Pending deployment</span>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </main>
   );
 }

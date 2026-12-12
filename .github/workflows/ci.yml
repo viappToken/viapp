@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   test-stellar-contracts:
-    name: Stellar Smart Contracts (Rust & wasm32v1-none)
+    name: Stellar Protocol 30 Smart Contracts (soroban-sdk 30.0.0 & wasm32v1-none)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,28 +22,44 @@ jobs:
         with:
           targets: wasm32v1-none
 
+      - name: Install Official Stellar CLI v30.0.1
+        run: |
+          curl -sSL https://github.com/stellar/stellar-cli/releases/download/v30.0.1/stellar-cli-30.0.1-x86_64-unknown-linux-gnu.tar.gz -o /tmp/stellar-cli.tar.gz
+          tar -xzf /tmp/stellar-cli.tar.gz -C /tmp
+          sudo mv /tmp/stellar /usr/local/bin/stellar
+          stellar --version
+
       - name: Rust Cache
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: packages/contracts/stellar -> target
 
-      - name: Run Soroban GiftVault & LandDeedVault Unit & Auth-Tree Tests
+      - name: Run All 6 Protocol 30 Soroban Contract Unit & Auth-Tree Tests
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/packages/contracts/stellar/target
         run: |
-          cargo test --manifest-path packages/contracts/stellar/Cargo.toml --verbose
-          cargo test --manifest-path packages/contracts/land-registry/Cargo.toml --verbose
+          for c in stellar land-registry cctp-entry price-oracle deposit-router agent-policy; do
+            echo "=== Testing $c ==="
+            cargo test --manifest-path "packages/contracts/$c/Cargo.toml" --verbose
+          done
 
-      - name: Build wasm32v1-none Releases & Enforce 128 KB Limit
+      - name: Build All 6 wasm32v1-none Releases via stellar contract build & Enforce 128 KB Limit
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/packages/contracts/stellar/target
         run: |
-          cargo rustc --manifest-path packages/contracts/stellar/Cargo.toml --lib --crate-type=cdylib --target=wasm32v1-none --release
-          cargo rustc --manifest-path packages/contracts/land-registry/Cargo.toml --lib --crate-type=cdylib --target=wasm32v1-none --release
-          GIFT_SIZE=$(stat -c%s packages/contracts/stellar/target/wasm32v1-none/release/viapp_gift_vault.wasm)
-          LAND_SIZE=$(stat -c%s packages/contracts/land-registry/target/wasm32v1-none/release/viapp_land_registry.wasm)
-          echo "GiftVault WASM: ${GIFT_SIZE} bytes | LandDeedVault WASM: ${LAND_SIZE} bytes (max 131072)"
-          test "$GIFT_SIZE" -le 131072
-          test "$LAND_SIZE" -le 131072
+          mkdir -p packages/contracts/dist-wasm
+          for c in stellar land-registry cctp-entry price-oracle deposit-router agent-policy; do
+            echo "=== Building $c ==="
+            stellar contract build --manifest-path "packages/contracts/$c/Cargo.toml" --out-dir packages/contracts/dist-wasm
+          done
+          for w in packages/contracts/dist-wasm/viapp_*.wasm; do
+            SZ=$(stat -c%s "$w")
+            echo "$(basename "$w"): ${SZ} bytes (max 131072)"
+            test "$SZ" -le 131072
+          done
 
   test-typescript:
-    name: TypeScript Core, Agent & Web Verification
+    name: TypeScript Core, Agent CLI & Web Verification
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

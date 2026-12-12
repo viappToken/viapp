@@ -105,5 +105,46 @@
       "principalCustodyStroops": "0",
       "verifiedAt": "2026-12-09T00:24:00.000Z"
     }
+  },
+  "protocolVersion": 30,
+  "sorobanSdkVersion": "30.0.0",
+  "protocol30": {
+    "deployedAt": "2026-12-12T14:33:00.470Z",
+    "deployer": "GC5RK562K6MDTEJDMT5KLXZBY5C2YJDA3ICPOFGHOCTH3TWQEYN4HSTY",
+    "verifiedBuilds": {
+      "giftVaultSha256": "aa54a8ec886c8640afaa6b36b262c2ebd9c4b0cfb206456f3eef044747b6736c",
+      "landRegistrySha256": "a01b6b826ba67944f7c8f599d31884024edfd849d4f61af8ceba7698cdfa23e6",
+      "cctpEntrySha256": "6417405a917b1d0f7a8e6cd6bf37c170b48b38efa9ea7ba675f4e47d097ac5d7",
+      "priceOracleSha256": "941fab13a96380f350d12f56b7ba6496fc4af2fd82c4df418413648c28054111",
+      "depositRouterSha256": "9fbab6e580f444f7f8bbfcd94aea99286d3184e6de6757fdbbfd1cebd7d2ca6c",
+      "agentPolicySha256": "cd6a0327e62cd04cfcc1dcd0b0c424073279720b625cb3d765e90b5ef87d8d7b"
+    },
+    "priceOracle": {
+      "contractId": "CCKKKNN5QWKIICSQX5IYJASQHNCELAMHXZLVR4TDFTNT2PWUNWCFA4WN",
+      "wasmHash": "941fab13a96380f350d12f56b7ba6496fc4af2fd82c4df418413648c28054111",
+      "wasmBytes": 11058,
+      "maxAgeSecs": 900,
+      "maxSpreadBps": 250,
+      "proofPushTrioNvdaTx": "2132c93151207ed6d33edc3c6418db4b8ad900ed4524711a85709c0037c3ad9e",
+      "proofPushTrioNvdaLedger": 6212462
+    },
+    "depositRouter": {
+      "contractId": "CAHGO22XJ5JZYLCD3P6KA7FZZCV5PFIRN6Y7KWTO24SFYKQSXXCF2WBU",
+      "wasmHash": "9fbab6e580f444f7f8bbfcd94aea99286d3184e6de6757fdbbfd1cebd7d2ca6c",
+      "wasmBytes": 10430,
+      "sampleMuxedId": "3713052485437006016",
+      "proofRegisterRouteTx": "f0c9b26a72aec9183340b79d7925e4c7866102e7d5994257c7c017862f66b7a8",
+      "proofRouteDepositTx": "f91796bf2c91f8e205e460b0e352b7c14823e6552c0b9870be929a835058ce2d",
+      "proofRouteDepositLedger": 6212469,
+      "proofSettleRoutedTx": "bb30f1ed66e30a5f23c8aa7a226edad22b3cb1093f09c554592a14a01ad244c5"
+    },
+    "agentPolicy": {
+      "contractId": "CDLFVITESVOWQWELRHPNPZ6RZYQZHCQ3CW5RJ4I7MMWSYBZJFOEJNXLY",
+      "wasmHash": "cd6a0327e62cd04cfcc1dcd0b0c424073279720b625cb3d765e90b5ef87d8d7b",
+      "wasmBytes": 8996,
+      "proofSetPolicyTx": "4ae51533e0eff58b54de1147ab90739aaa18839a8f57631d86f7767e522c9ed6",
+      "proofAuthorizeExecTx": "106d4e7ac64b8c38f12f2f42b000f0a6d4e7b74905c9f3d3482080a5b5dc253b",
+      "proofAuthorizeExecLedger": 6212474
+    }
   }
 }
